@@ -1,0 +1,18 @@
+services:
+  market-data:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: avent/market-data:latest
+    ports:
+      - "8080:8080"
+    environment:
+      HTTP_ADDR: ":8080"
+      REFRESH_INTERVAL: "5m"
+      REFRESH_TIMEOUT: "3m"
+      CACHE_TTL: "6m"
+      CACHE_MAX_STALE: "1h"
+      LOG_LEVEL: info
+      REQUIRE_API_KEY: "true"
+      API_KEYS: ${API_KEYS:?Set API_KEYS to the key clients send in the X-API-Key header}
+    restart: unless-stopped

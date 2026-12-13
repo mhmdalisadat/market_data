@@ -1,0 +1,113 @@
+# Swarm stack for https://price.aventco.ir
+#
+#   openssl rand -hex 32 > deployments/swarm/api_key.txt
+#   export ACME_EMAIL=ops@aventco.ir
+#   make docker-build
+#   make stack-deploy
+#
+# Clients call the API with the same key:
+#   curl -H "X-API-Key: $(cat deployments/swarm/api_key.txt)" https://price.aventco.ir/api/v1/prices/usd
+
+services:
+  traefik:
+    image: traefik:v3.5
+    command:
+      - --log.level=INFO
+      - --api.dashboard=false
+      - --providers.swarm=true
+      - --providers.swarm.exposedByDefault=false
+      - --providers.swarm.endpoint=unix:///var/run/docker.sock
+      - --providers.swarm.network=price_public
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?Set ACME_EMAIL to a real address for Let's Encrypt}
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge=true
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+    ports:
+      - target: 80
+        published: 80
+        protocol: tcp
+        mode: host
+      - target: 443
+        published: 443
+        protocol: tcp
+        mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik_letsencrypt:/letsencrypt
+    networks:
+      - price_public
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: any
+
+  market-data:
+    image: ${MARKET_DATA_IMAGE:-avent/market-data:latest}
+    environment:
+      HTTP_ADDR: ":8080"
+      REFRESH_INTERVAL: "5m"
+      REFRESH_TIMEOUT: "3m"
+      CACHE_TTL: "6m"
+      CACHE_MAX_STALE: "1h"
+      LOG_LEVEL: info
+      REQUIRE_API_KEY: "true"
+      API_KEY_FILE: /run/secrets/market_api_key
+      TGJU_TIMEOUT: "20s"
+      TGJU_MIN_INTERVAL: "250ms"
+    secrets:
+      - source: market_api_key
+        target: market_api_key
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
+    networks:
+      - price_public
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 1
+      update_config:
+        parallelism: 1
+        order: start-first
+        failure_action: rollback
+        delay: 10s
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+      labels:
+        - traefik.enable=true
+        - traefik.swarm.network=price_public
+        - traefik.http.routers.price.rule=Host(`${PRICE_DOMAIN:-price.aventco.ir}`)
+        - traefik.http.routers.price.entrypoints=websecure
+        - traefik.http.routers.price.tls=true
+        - traefik.http.routers.price.tls.certresolver=le
+        - traefik.http.services.price.loadbalancer.server.port=8080
+        - traefik.http.routers.price.service=price
+
+secrets:
+  market_api_key:
+    file: ./api_key.txt
+
+networks:
+  price_public:
+    external: true
+
+volumes:
+  traefik_letsencrypt:

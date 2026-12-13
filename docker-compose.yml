@@ -1,0 +1,42 @@
+services:
+  ${APP_NAME}:
+    image: ${DOCKER_IMAGE}
+    env_file:
+      - .env
+    environment:
+      HTTP_ADDR: ":${APP_PORT}"
+      API_KEYS: ${API_KEYS}
+      REQUIRE_API_KEY: "true"
+      REFRESH_INTERVAL: "5m"
+      REFRESH_TIMEOUT: "3m"
+      CACHE_TTL: "6m"
+      CACHE_MAX_STALE: "1h"
+      LOG_LEVEL: info
+    networks:
+      - avent_net
+      - traefik-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=traefik-net"
+        - "traefik.http.routers.${APP_NAME}.rule=Host(`${DOMAIN}`)"
+        - "traefik.http.routers.${APP_NAME}.entrypoints=websecure"
+        - "traefik.http.routers.${APP_NAME}.tls=true"
+        - "traefik.http.services.${APP_NAME}.loadbalancer.server.port=${APP_PORT}"
+
+networks:
+  avent_net:
+    external: true
+  traefik-net:
+    external: true

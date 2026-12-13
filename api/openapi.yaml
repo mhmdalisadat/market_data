@@ -1,0 +1,136 @@
+openapi: 3.0.3
+info:
+  title: Market Data Provider API
+  version: 1.0.0
+  description: |
+    Provider-agnostic market data API. Consumers use stable symbols and never
+    depend on upstream HTML or TGJU identifiers.
+servers:
+  - url: https://price.aventco.ir
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      security: []
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Process is alive
+  /ready:
+    get:
+      security: []
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Service is ready
+        "503":
+          description: Service is not ready
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: Metrics payload
+  /api/v1/assets:
+    get:
+      summary: List registered assets
+      parameters:
+        - in: query
+          name: category
+          schema:
+            type: string
+            enum: [gold, silver, metal, currency, crypto, index]
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: page_size
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Asset list
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing or invalid API key
+  /api/v1/assets/{symbol}:
+    get:
+      summary: Get one asset
+      parameters:
+        - in: path
+          name: symbol
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Asset metadata
+        "404":
+          description: Unknown symbol
+  /api/v1/prices:
+    get:
+      summary: List prices, optionally filtered or batched
+      parameters:
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: symbols
+          description: Comma-separated stable symbols, for example usd,btc,tse_index
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: page_size
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Price list with explicit freshness
+  /api/v1/prices/{symbol}:
+    get:
+      summary: Get the latest known price for one symbol
+      parameters:
+        - in: path
+          name: symbol
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Fresh or explicitly stale quote
+        "404":
+          description: Unknown symbol
+        "503":
+          description: No usable price is available
+  /api/v1/categories:
+    get:
+      summary: List supported categories
+      responses:
+        "200":
+          description: Category list
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    Quote:
+      type: object
+      properties:
+        symbol: { type: string, example: gold_18k }
+        name: { type: string, example: Gold 18K / 750 }
+        category: { type: string, example: gold }
+        price: { type: integer, format: int64, example: 256007000 }
+        scale: { type: integer, example: 0 }
+        currency: { type: string, example: IRR }
+        unit: { type: string, example: gram }
+        provider: { type: string, example: tgju }
+        fetched_at: { type: string, format: date-time }
+        ingested_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        source_updated_at: { type: string, format: date-time }
+        freshness: { type: string, enum: [fresh, stale, unavailable] }
+        status: { type: string, enum: [ok, stale, unavailable] }
+security:
+  - ApiKeyAuth: []

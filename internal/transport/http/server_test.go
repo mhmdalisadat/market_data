@@ -1,0 +1,154 @@
+package httptransport
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/avent/market-data/internal/application"
+	"github.com/avent/market-data/internal/cache"
+	"github.com/avent/market-data/internal/domain"
+	"github.com/avent/market-data/internal/registry"
+)
+
+type stubProvider struct {
+	fail bool
+}
+
+func (s stubProvider) Name() string { return "stub" }
+
+func (s stubProvider) Fetch(_ context.Context, asset domain.Asset) (domain.Price, error) {
+	if s.fail {
+		return domain.Price{}, domain.ErrProviderFailure
+	}
+	now := time.Now().UTC()
+	return domain.Price{
+		Symbol:     asset.Symbol,
+		Value:      1000,
+		Scale:      0,
+		Currency:   asset.Currency,
+		Unit:       asset.Unit,
+		Provider:   "stub",
+		FetchedAt:  now,
+		IngestedAt: now,
+		UpdatedAt:  now,
+		Status:     domain.StatusOK,
+	}, nil
+}
+
+func testHandler(t *testing.T, fail bool, keys []string) http.Handler {
+	t.Helper()
+	reg, err := registry.New(registry.DefaultAssets())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := application.NewService(reg, stubProvider{fail: fail}, cache.NewTTL(time.Minute), time.Minute, 15*time.Minute, nil, nil)
+	mw := NewMiddleware(keys, 1<<20, 100, 100, nil, slogDiscard())
+	return NewServer(svc, mw, nil, nil, slogDiscard()).Handler()
+}
+
+func TestHealthReadyAndAssets(t *testing.T) {
+	h := testHandler(t, false, nil)
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("health %d", rr.Code)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/ready", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("ready %d", rr.Code)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/assets?category=gold", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("assets %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestPriceEndpointsAndErrors(t *testing.T) {
+	h := testHandler(t, false, nil)
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prices/usd", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("price %d %s", rr.Code, rr.Body.String())
+	}
+	var payload itemResponse[domain.Quote]
+	if err := json.Unmarshal(rr.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Data.Freshness != domain.FreshnessFresh || payload.Data.Symbol != "usd" {
+		t.Fatalf("unexpected payload %+v", payload.Data)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prices?symbols=usd,btc,tse_index", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("batch %d %s", rr.Code, rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prices/unknown", nil))
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("unknown %d", rr.Code)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/assets?category=nope", nil))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("bad category %d", rr.Code)
+	}
+}
+
+func TestUnavailablePriceStatus(t *testing.T) {
+	h := testHandler(t, true, nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prices/copper", nil))
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("got %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestAPIKeyAuth(t *testing.T) {
+	h := testHandler(t, false, []string{"secret"})
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/assets", nil))
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("got %d", rr.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/assets", nil)
+	req.Header.Set("X-API-Key", "secret")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("authed %d %s", rr.Code, rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("health should stay public")
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("metrics %d", rr.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/prices/usd", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("bearer %d %s", rr.Code, rr.Body.String())
+	}
+}

@@ -1,0 +1,75 @@
+include:
+  - project: "isatispooya/ci-templates"
+    file: "/.gitlab-ci.yml"
+
+stages:
+  - build
+  - deploy
+
+.variablestackprod: &var_prod
+  STACK_NAME: avent
+  APP_NAME: price
+  IMAGE_NAME: $DOCKER_REGISTRY/avent_price
+  DOCKER_COMPOSE_FILE: docker-compose.yml
+  EXECUTOR: docker
+
+.variablestackdev: &var_dev
+  STACK_NAME: avent
+  APP_NAME: dev_price
+  IMAGE_NAME: $DOCKER_REGISTRY/avent_dev_price
+  DOCKER_COMPOSE_FILE: docker-compose.yml
+  EXECUTOR: docker
+
+build_prod:
+  extends: .build-temp
+  stage: build
+  tags:
+    - docker
+  variables:
+    <<: *var_prod
+    BRANCH_RULE: main
+
+build_dev:
+  extends: .build-temp
+  stage: build
+  tags:
+    - docker
+  variables:
+    <<: *var_dev
+    BRANCH_RULE: dev
+
+deploy_prod:
+  extends: .deploy-ssh-temp
+  stage: deploy
+  tags:
+    - docker
+  needs:
+    - build_prod
+  variables:
+    <<: *var_prod
+    BRANCH_RULE: main
+    ENV: production
+    ENV_URL: price.aventco.ir
+    DOMAIN: price.aventco.ir
+    APP_PORT: "8080"
+    DEPLOY_IP: "62.60.194.237"
+    SSH_USER: root
+    SSH_PORT: "3369"
+
+deploy_dev:
+  extends: .deploy-ssh-temp
+  stage: deploy
+  tags:
+    - docker
+  needs:
+    - build_dev
+  variables:
+    <<: *var_dev
+    BRANCH_RULE: dev
+    ENV: development
+    ENV_URL: dev-price.aventco.ir
+    DOMAIN: dev-price.aventco.ir
+    APP_PORT: "8080"
+    DEPLOY_IP: "62.60.194.237"
+    SSH_USER: root
+    SSH_PORT: "3369"
