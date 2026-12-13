@@ -11,12 +11,11 @@ import (
 
 type quoteResponse struct {
 	Data struct {
-		Symbol    string `json:"symbol"`
-		Price     *int64 `json:"price"`
-		Scale     *int   `json:"scale"`
-		Currency  string `json:"currency"`
-		Unit      string `json:"unit"`
-		Freshness string `json:"freshness"`
+		Symbol    string       `json:"symbol"`
+		Price     *json.Number `json:"price"`
+		Currency  string       `json:"currency"`
+		Unit      string       `json:"unit"`
+		Freshness string       `json:"freshness"`
 	} `json:"data"`
 }
 
@@ -47,8 +46,8 @@ func main() {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		panic(err)
 	}
-	fmt.Printf("%s price=%v scale=%v %s/%s freshness=%s\n",
-		payload.Data.Symbol, payload.Data.Price, payload.Data.Scale,
+	fmt.Printf("%s price=%v %s/%s freshness=%s\n",
+		payload.Data.Symbol, payload.Data.Price,
 		payload.Data.Currency, payload.Data.Unit, payload.Data.Freshness)
 }
 

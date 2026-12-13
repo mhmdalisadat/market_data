@@ -92,7 +92,7 @@ func TestGetPriceFreshThenCached(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.Freshness != domain.FreshnessFresh || q.Price == nil || *q.Price != 2877500 {
+	if q.Freshness != domain.FreshnessFresh || q.Price == nil || q.Price.String() != "2877500" {
 		t.Fatalf("unexpected quote: %+v", q)
 	}
 	_, _ = svc.GetPrice(context.Background(), "usd")

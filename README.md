@@ -18,7 +18,7 @@ Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, or p
 | `btc` | Bitcoin | USD | coin |
 | `tse_index` | Tehran Stock Exchange overall index | IRR | point |
 
-Prices are integers. Reconstruct the decimal with `price / 10^scale`.
+`price` is the market price after the service applies the source decimal scale. For example gold ounce `3725.94` means `3725.94` USD. Clients do not divide the value.
 
 `freshness` is always explicit:
 

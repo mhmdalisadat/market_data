@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,6 +87,12 @@ func TestPriceEndpointsAndErrors(t *testing.T) {
 	}
 	if payload.Data.Freshness != domain.FreshnessFresh || payload.Data.Symbol != "usd" {
 		t.Fatalf("unexpected payload %+v", payload.Data)
+	}
+	if payload.Data.Price == nil || payload.Data.Price.String() != "1000" {
+		t.Fatalf("expected divided price, got %+v", payload.Data.Price)
+	}
+	if strings.Contains(rr.Body.String(), `"scale"`) {
+		t.Fatalf("scale leaked into response: %s", rr.Body.String())
 	}
 
 	rr = httptest.NewRecorder()

@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -70,27 +73,48 @@ func (p Price) Validate() error {
 	return nil
 }
 
+// FormatPrice converts an integer quote and scale into the decimal price.
+// 372594 with scale 2 becomes 3725.94.
+func FormatPrice(value int64, scale int) string {
+	if scale <= 0 {
+		return strconv.FormatInt(value, 10)
+	}
+	negative := value < 0
+	if negative {
+		value = -value
+	}
+	digits := strconv.FormatInt(value, 10)
+	if len(digits) <= scale {
+		digits = strings.Repeat("0", scale-len(digits)+1) + digits
+	}
+	cut := len(digits) - scale
+	out := digits[:cut] + "." + digits[cut:]
+	if negative {
+		return "-" + out
+	}
+	return out
+}
+
 // Quote is the consumer-facing price payload, including asset metadata and freshness.
+// Price is the decimal market price. The service applies scale before returning it.
 type Quote struct {
-	Symbol          string     `json:"symbol"`
-	Name            string     `json:"name"`
-	Category        Category   `json:"category"`
-	Price           *int64     `json:"price"`
-	Scale           *int       `json:"scale,omitempty"`
-	Currency        string     `json:"currency"`
-	Unit            string     `json:"unit"`
-	Provider        string     `json:"provider,omitempty"`
-	FetchedAt       *time.Time `json:"fetched_at,omitempty"`
-	IngestedAt      *time.Time `json:"ingested_at,omitempty"`
-	UpdatedAt       *time.Time `json:"updated_at,omitempty"`
-	SourceUpdatedAt *time.Time `json:"source_updated_at,omitempty"`
-	Freshness       Freshness  `json:"freshness"`
-	Status          Status     `json:"status"`
+	Symbol          string       `json:"symbol"`
+	Name            string       `json:"name"`
+	Category        Category     `json:"category"`
+	Price           *json.Number `json:"price"`
+	Currency        string       `json:"currency"`
+	Unit            string       `json:"unit"`
+	Provider        string       `json:"provider,omitempty"`
+	FetchedAt       *time.Time   `json:"fetched_at,omitempty"`
+	IngestedAt      *time.Time   `json:"ingested_at,omitempty"`
+	UpdatedAt       *time.Time   `json:"updated_at,omitempty"`
+	SourceUpdatedAt *time.Time   `json:"source_updated_at,omitempty"`
+	Freshness       Freshness    `json:"freshness"`
+	Status          Status       `json:"status"`
 }
 
 func QuoteFromPrice(asset Asset, price Price, freshness Freshness) Quote {
-	value := price.Value
-	scale := price.Scale
+	formatted := json.Number(FormatPrice(price.Value, price.Scale))
 	fetched := price.FetchedAt
 	ingested := price.IngestedAt
 	updated := price.UpdatedAt
@@ -98,8 +122,7 @@ func QuoteFromPrice(asset Asset, price Price, freshness Freshness) Quote {
 		Symbol:     asset.Symbol,
 		Name:       asset.Name,
 		Category:   asset.Category,
-		Price:      &value,
-		Scale:      &scale,
+		Price:      &formatted,
 		Currency:   price.Currency,
 		Unit:       price.Unit,
 		Provider:   price.Provider,
