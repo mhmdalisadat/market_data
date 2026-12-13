@@ -57,25 +57,29 @@ The TSE index is sourced from `gc30`. The older `bourse` profile is not used bec
 make run
 ```
 
-Optional environment:
+The only runtime secret is `API_KEYS`. These settings are built into the service:
 
 ```bash
 HTTP_ADDR=:8080
+REQUIRE_API_KEY=true
 REFRESH_INTERVAL=5m
 REFRESH_TIMEOUT=3m
 CACHE_TTL=6m
 CACHE_MAX_STALE=1h
-API_KEYS=secret-one,secret-two
-API_KEY_FILE=/run/secrets/market_api_key
-REQUIRE_API_KEY=true
-TGJU_TIMEOUT=15s
-HTTP_WRITE_TIMEOUT=60s
-RATE_LIMIT_RPS=20
+LOG_LEVEL=info
+TGJU_TIMEOUT=20s
+TGJU_MIN_INTERVAL=250ms
 ```
 
-Prices are fetched in the background at startup and then every `REFRESH_INTERVAL`. API requests read that cache. `CACHE_TTL` is slightly longer than the interval so a quote stays `fresh` between successful polls. If TGJU fails, the last quote is returned as `stale` until `CACHE_MAX_STALE`.
+Prices are fetched in the background at startup and then every 5 minutes. API requests read that cache. A quote stays `fresh` for 6 minutes. If TGJU fails, the last quote is returned as `stale` for up to 1 hour.
 
-`API_KEYS` accepts a comma-separated list. `API_KEY_FILE` accepts the same list, one key per line, and is how the Swarm stack loads the Docker secret. When `REQUIRE_API_KEY=true`, the process exits unless at least one key is configured.
+`API_KEYS` accepts a comma-separated list. The process exits if no key is configured.
+
+Local run:
+
+```bash
+API_KEYS=secret-one make run
+```
 
 Send the key on every `/api` and `/metrics` request:
 
@@ -113,8 +117,7 @@ make test
 ## Docker
 
 ```bash
-cp .env.example .env
-# set API_KEYS in .env
+export API_KEYS="$(openssl rand -hex 32)"
 make docker-build
 make docker-run
 ```
@@ -130,33 +133,28 @@ GitLab deploys the stack the same way as `avent_ui` and `avent_api`:
 - `main` builds `avent_price` and deploys service `avent_price` on `price.aventco.ir`
 - `dev` builds `avent_dev_price` and deploys service `avent_dev_price` on `dev-price.aventco.ir`
 
-Set the GitLab `ENV_FILE` for this project to at least:
+GitLab only needs `API_KEYS` in `ENV_FILE`. The other runtime settings are already in the image and compose file.
 
-```bash
-API_KEYS=replace-with-a-long-random-key
-REQUIRE_API_KEY=true
-REFRESH_INTERVAL=5m
-```
+GitHub Actions in [`.github/workflows/swarm.yml`](.github/workflows/swarm.yml) creates `avent_price` on the first run and updates that service afterwards.
 
-GitHub Actions in [`.github/workflows/swarm.yml`](.github/workflows/swarm.yml) only updates the image of a service that already exists. Use the same registry and Swarm variables as the other Avent repositories:
+Set these GitHub repository variables, using the same Swarm values as the other Avent services:
 
-- `DOCKER_REGISTRY_USER`
-- `DOCKER_REGISTRY_PASSWORD`
-- `SWARM_HOST`
-- `SWARM_USER`
-- `SWARM_PORT` if SSH is not `22`
-- secret `SWARM_SSH_KEY`
+| Name | Value |
+|---|---|
+| `DOCKER_REGISTRY_USER` | registry username |
+| `DOCKER_REGISTRY_PASSWORD` | registry password, or store this as a secret |
+| `SWARM_HOST` | `62.60.194.237` |
+| `SWARM_USER` | `root` |
+| `SWARM_PORT` | `3369` |
 
-The first deploy must create the service, either from the GitLab `main` pipeline or with:
+Set these GitHub secrets:
 
-```bash
-export APP_NAME=price
-export DOMAIN=price.aventco.ir
-export APP_PORT=8080
-export DOCKER_IMAGE=registry.aventco.ir/avent_price:latest
-export API_KEYS=replace-with-a-long-random-key
-docker stack deploy --with-registry-auth -c docker-compose.yml avent
-```
+| Name | Value |
+|---|---|
+| `SWARM_SSH_KEY` | private key that can SSH to the Swarm manager |
+| `API_KEYS` | the key clients send in `X-API-Key` |
+
+Generate the API key with `openssl rand -hex 32`. Put these on the repository itself, under Settings → Secrets and variables → Actions. A GitHub Environment is not required.
 
 Compose: [`docker-compose.yml`](docker-compose.yml). One replica fetches every price every 5 minutes. Clients call the API with that key:
 

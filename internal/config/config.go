@@ -37,12 +37,8 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	requireKey, err := envBool("REQUIRE_API_KEY", false)
-	if err != nil {
-		return Config{}, err
-	}
 	cfg := Config{
-		HTTPAddr:            env("HTTP_ADDR", ":8080"),
+		HTTPAddr:            ":8080",
 		ReadTimeout:         envDuration("HTTP_READ_TIMEOUT", 10*time.Second),
 		WriteTimeout:        envDuration("HTTP_WRITE_TIMEOUT", 60*time.Second),
 		IdleTimeout:         envDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
@@ -51,17 +47,17 @@ func Load() (Config, error) {
 		RateLimitRPS:        envFloat("RATE_LIMIT_RPS", 20),
 		RateLimitBurst:      envInt("RATE_LIMIT_BURST", 40),
 		APIKeys:             keys,
-		RequireAPIKey:       requireKey,
-		CacheTTL:            envDuration("CACHE_TTL", 6*time.Minute),
-		CacheMaxStale:       envDuration("CACHE_MAX_STALE", time.Hour),
-		RefreshInterval:     envDuration("REFRESH_INTERVAL", 5*time.Minute),
-		RefreshTimeout:      envDuration("REFRESH_TIMEOUT", 3*time.Minute),
+		RequireAPIKey:       true,
+		CacheTTL:            6 * time.Minute,
+		CacheMaxStale:       time.Hour,
+		RefreshInterval:     5 * time.Minute,
+		RefreshTimeout:      3 * time.Minute,
 		TGJUBaseURL:         env("TGJU_BASE_URL", "https://www.tgju.org"),
-		TGJUTimeout:         envDuration("TGJU_TIMEOUT", 15*time.Second),
+		TGJUTimeout:         20 * time.Second,
 		TGJUMaxRetries:      envInt("TGJU_MAX_RETRIES", 3),
 		TGJURetryBackoff:    envDuration("TGJU_RETRY_BACKOFF", 200*time.Millisecond),
-		TGJUMinInterval:     envDuration("TGJU_MIN_INTERVAL", 250*time.Millisecond),
-		LogLevel:            env("LOG_LEVEL", "info"),
+		TGJUMinInterval:     250 * time.Millisecond,
+		LogLevel:            "info",
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -206,18 +202,6 @@ func dedupe(in []string) []string {
 		out = append(out, key)
 	}
 	return out
-}
-
-func envBool(key string, fallback bool) (bool, error) {
-	v := strings.TrimSpace(os.Getenv(key))
-	if v == "" {
-		return fallback, nil
-	}
-	b, err := strconv.ParseBool(v)
-	if err != nil {
-		return false, fmt.Errorf("%s must be true or false", key)
-	}
-	return b, nil
 }
 
 func splitCSV(v string) []string {

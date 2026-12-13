@@ -22,7 +22,15 @@ USER appuser
 
 EXPOSE 8080
 
-ENV HTTP_ADDR=:8080
+ENV HTTP_ADDR=:8080 \
+    REQUIRE_API_KEY=true \
+    REFRESH_INTERVAL=5m \
+    REFRESH_TIMEOUT=3m \
+    CACHE_TTL=6m \
+    CACHE_MAX_STALE=1h \
+    LOG_LEVEL=info \
+    TGJU_TIMEOUT=20s \
+    TGJU_MIN_INTERVAL=250ms
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1

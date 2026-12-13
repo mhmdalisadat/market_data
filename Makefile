@@ -26,4 +26,4 @@ docker-build:
 	docker build -t $(IMAGE) .
 
 docker-run:
-	docker run --rm -p 8080:8080 --env-file .env $(IMAGE)
+	docker run --rm -p 8080:8080 -e API_KEYS="$(API_KEYS)" $(IMAGE)
