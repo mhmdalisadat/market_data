@@ -159,3 +159,30 @@ func TestAPIKeyAuth(t *testing.T) {
 		t.Fatalf("bearer %d %s", rr.Code, rr.Body.String())
 	}
 }
+
+func TestDorjFeed(t *testing.T) {
+	h := testHandler(t, false, []string{"secret"})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/feeds/silver_ounce", nil)
+	req.Header.Set("X-API-Key", "secret")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("feed %d %s", rr.Code, rr.Body.String())
+	}
+	var feed struct {
+		Value      string `json:"value"`
+		ObservedAt string `json:"observed_at"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &feed); err != nil {
+		t.Fatal(err)
+	}
+	if feed.Value != "1000" || feed.ObservedAt == "" {
+		t.Fatalf("unexpected feed %+v", feed)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/feeds/usd?api_key=secret", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("query key %d %s", rr.Code, rr.Body.String())
+	}
+}

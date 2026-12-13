@@ -54,6 +54,9 @@ func (m *Middleware) Auth(next http.Handler) http.Handler {
 				key = strings.TrimSpace(auth[7:])
 			}
 		}
+		if key == "" {
+			key = strings.TrimSpace(r.URL.Query().Get("api_key"))
+		}
 		if !m.validKey(key) {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 			return

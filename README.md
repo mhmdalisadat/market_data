@@ -20,6 +20,13 @@ Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, or p
 
 `price` is the market price after the service applies the source decimal scale. For example gold ounce `3725.94` means `3725.94` USD. Clients do not divide the value.
 
+Dorj reads two feeds from this service:
+
+- silver ounce: `GET /api/v1/feeds/silver_ounce` → USD per troy ounce
+- free-market dollar: `GET /api/v1/feeds/usd` → rial per USD
+
+Each feed returns `{"value":"43.78","observed_at":"..."}`. Send the same API key in `X-API-Key`.
+
 `freshness` is always explicit:
 
 - `fresh`: updated within `CACHE_TTL`
@@ -160,6 +167,8 @@ Compose: [`docker-compose.yml`](docker-compose.yml). One replica fetches every p
 
 ```bash
 curl -s -H "X-API-Key: $API_KEYS" https://price.aventco.ir/api/v1/prices/usd
+curl -s -H "X-API-Key: $API_KEYS" https://price.aventco.ir/api/v1/feeds/silver_ounce
+curl -s -H "X-API-Key: $API_KEYS" https://price.aventco.ir/api/v1/feeds/usd
 ```
 
 ## Operations

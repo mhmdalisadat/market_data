@@ -102,6 +102,22 @@ paths:
           description: Unknown symbol
         "503":
           description: No usable price is available
+  /api/v1/feeds/{symbol}:
+    get:
+      summary: Dorj-compatible price feed
+      description: Returns {"value":"3725.94","observed_at":"..."} for a registered symbol.
+      parameters:
+        - in: path
+          name: symbol
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Decimal price string and observation time
+        "404":
+          description: Unknown symbol
+        "503":
+          description: No usable price is available
   /api/v1/categories:
     get:
       summary: List supported categories

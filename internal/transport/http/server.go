@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -38,6 +39,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/assets/{symbol}", s.getAsset)
 	api.HandleFunc("GET /api/v1/prices", s.listPrices)
 	api.HandleFunc("GET /api/v1/prices/{symbol}", s.getPrice)
+	api.HandleFunc("GET /api/v1/feeds/{symbol}", s.getFeed)
 	api.HandleFunc("GET /api/v1/categories", s.listCategories)
 	mux.Handle("/api/", s.mw.Auth(api))
 
@@ -109,6 +111,27 @@ func (s *Server) getPrice(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusServiceUnavailable
 	}
 	writeJSON(w, status, itemResponse[domain.Quote]{Data: quote})
+}
+
+type priceFeed struct {
+	Value      string    `json:"value"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
+func (s *Server) getFeed(w http.ResponseWriter, r *http.Request) {
+	quote, err := s.svc.GetPrice(r.Context(), r.PathValue("symbol"))
+	if err != nil {
+		s.writeDomainError(w, err)
+		return
+	}
+	if quote.Price == nil || quote.Freshness == domain.FreshnessUnavailable {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "no usable price is available")
+		return
+	}
+	writeJSON(w, http.StatusOK, priceFeed{
+		Value:      quote.Price.String(),
+		ObservedAt: time.Now().UTC(),
+	})
 }
 
 func (s *Server) listCategories(w http.ResponseWriter, _ *http.Request) {
