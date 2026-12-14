@@ -70,6 +70,33 @@ func (p *Provider) FetchBatch(ctx context.Context, assets []domain.Asset) (map[s
 	return out, nil
 }
 
+func (p *Provider) History(ctx context.Context, asset domain.Asset) ([]domain.Bar, error) {
+	profileID, ok := asset.SourceID(Name)
+	if !ok {
+		return nil, fmt.Errorf("%w: missing tgju identifier for %s", domain.ErrProviderFailure, asset.Symbol)
+	}
+	start := p.now()
+	body, err := p.client.GetHistory(ctx, profileID)
+	elapsed := p.now().Sub(start)
+	if p.metrics != nil {
+		p.metrics.ObserveProvider(Name, elapsed, err)
+	}
+	if err != nil {
+		if p.metrics != nil {
+			p.metrics.IncProviderFailure(Name, asset.Symbol)
+		}
+		return nil, fmt.Errorf("%w: %v", domain.ErrProviderFailure, err)
+	}
+	bars, err := ParseHistory(body)
+	if err != nil {
+		if p.metrics != nil {
+			p.metrics.IncProviderFailure(Name, asset.Symbol)
+		}
+		return nil, fmt.Errorf("%w: %v", domain.ErrProviderFailure, err)
+	}
+	return bars, nil
+}
+
 func (p *Provider) fetchProfile(ctx context.Context, asset domain.Asset, profileID string) (domain.Price, error) {
 	start := p.now()
 	body, err := p.client.GetProfile(ctx, profileID)

@@ -16,6 +16,7 @@ var profileIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 type Client struct {
 	baseURL     *url.URL
+	historyBase *url.URL
 	httpClient  *http.Client
 	maxBody     int64
 	maxRetries  int
@@ -27,18 +28,27 @@ type Client struct {
 }
 
 type ClientConfig struct {
-	BaseURL     string
-	Timeout     time.Duration
-	MaxRetries  int
-	Backoff     time.Duration
-	MinInterval time.Duration
-	HTTPClient  *http.Client
+	BaseURL        string
+	HistoryBaseURL string
+	Timeout        time.Duration
+	MaxRetries     int
+	Backoff        time.Duration
+	MinInterval    time.Duration
+	HTTPClient     *http.Client
 }
 
 func NewClient(cfg ClientConfig) (*Client, error) {
 	base, err := url.Parse(cfg.BaseURL)
 	if err != nil || base.Scheme == "" || base.Host == "" {
 		return nil, fmt.Errorf("invalid TGJU base URL")
+	}
+	historyRaw := strings.TrimSpace(cfg.HistoryBaseURL)
+	if historyRaw == "" {
+		historyRaw = "https://api.tgju.org"
+	}
+	historyBase, err := url.Parse(historyRaw)
+	if err != nil || historyBase.Scheme == "" || historyBase.Host == "" {
+		return nil, fmt.Errorf("invalid TGJU history base URL")
 	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
@@ -48,7 +58,8 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 				if len(via) >= 5 {
 					return fmt.Errorf("too many redirects")
 				}
-				if req.URL.Host != base.Host {
+				host := req.URL.Host
+				if host != base.Host && host != historyBase.Host {
 					return fmt.Errorf("redirect outside TGJU host")
 				}
 				return nil
@@ -61,6 +72,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 	}
 	return &Client{
 		baseURL:     base,
+		historyBase: historyBase,
 		httpClient:  httpClient,
 		maxBody:     8 << 20,
 		maxRetries:  retries,
@@ -81,11 +93,34 @@ func (c *Client) ProfileURL(profileID string) (string, error) {
 	return u.String(), nil
 }
 
+func (c *Client) HistoryURL(profileID string) (string, error) {
+	if !profileIDPattern.MatchString(profileID) {
+		return "", fmt.Errorf("invalid profile identifier")
+	}
+	u := *c.historyBase
+	u.Path = strings.TrimRight(c.historyBase.Path, "/") + "/v1/market/indicator/summary-table-data/" + profileID
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String(), nil
+}
+
+func (c *Client) GetHistory(ctx context.Context, profileID string) ([]byte, error) {
+	pageURL, err := c.HistoryURL(profileID)
+	if err != nil {
+		return nil, err
+	}
+	return c.getWithRetry(ctx, pageURL)
+}
+
 func (c *Client) GetProfile(ctx context.Context, profileID string) ([]byte, error) {
 	pageURL, err := c.ProfileURL(profileID)
 	if err != nil {
 		return nil, err
 	}
+	return c.getWithRetry(ctx, pageURL)
+}
+
+func (c *Client) getWithRetry(ctx context.Context, pageURL string) ([]byte, error) {
 
 	var lastErr error
 	backoff := c.backoff

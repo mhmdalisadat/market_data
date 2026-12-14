@@ -21,6 +21,16 @@ type stubProvider struct {
 
 func (s stubProvider) Name() string { return "stub" }
 
+func (s stubProvider) History(_ context.Context, asset domain.Asset) ([]domain.Bar, error) {
+	if s.fail {
+		return nil, domain.ErrProviderFailure
+	}
+	return []domain.Bar{
+		{Date: time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC), Open: 900, High: 1100, Low: 800, Close: 1000, Scale: 0},
+		{Date: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), Open: 1000, High: 1200, Low: 950, Close: 1100, Scale: 0},
+	}, nil
+}
+
 func (s stubProvider) Fetch(_ context.Context, asset domain.Asset) (domain.Price, error) {
 	if s.fail {
 		return domain.Price{}, domain.ErrProviderFailure
@@ -105,6 +115,19 @@ func TestPriceEndpointsAndErrors(t *testing.T) {
 	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prices?symbols=usd,btc,tse_index", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("batch %d %s", rr.Code, rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/history/btc?from=2026-12-12&to=2026-12-13", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("history %d %s", rr.Code, rr.Body.String())
+	}
+	var history itemResponse[domain.History]
+	if err := json.Unmarshal(rr.Body.Bytes(), &history); err != nil {
+		t.Fatal(err)
+	}
+	if history.Data.Symbol != "btc" || len(history.Data.Bars) != 2 || history.Data.Bars[1].Close != "1100" {
+		t.Fatalf("unexpected history %+v", history.Data)
 	}
 
 	rr = httptest.NewRecorder()

@@ -1,0 +1,24 @@
+{
+  "closingPriceDaily": [
+    {
+      "dEven": 20261213,
+      "priceFirst": 28000.0,
+      "priceMax": 29100.0,
+      "priceMin": 28000.0,
+      "pClosing": 28990.0,
+      "pDrCotVal": 29020.0,
+      "qTotTran5J": 613206969.0,
+      "zTotTran": 41358.0
+    },
+    {
+      "dEven": 20261212,
+      "priceFirst": 27500.0,
+      "priceMax": 28400.0,
+      "priceMin": 27400.0,
+      "pClosing": 28260.0,
+      "pDrCotVal": 28300.0,
+      "qTotTran5J": 400000000.0,
+      "zTotTran": 30000.0
+    }
+  ]
+}

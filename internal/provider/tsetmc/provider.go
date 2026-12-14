@@ -85,6 +85,62 @@ func (p *Provider) FetchBatch(ctx context.Context, assets []domain.Asset) (map[s
 	return out, nil
 }
 
+func (p *Provider) History(ctx context.Context, asset domain.Asset) ([]domain.Bar, error) {
+	ticker, ok := asset.SourceID(Name)
+	if !ok {
+		return nil, fmt.Errorf("%w: missing tsetmc identifier for %s", domain.ErrProviderFailure, asset.Symbol)
+	}
+	codes, err := p.loadInsCodes(ctx)
+	if err != nil {
+		if p.metrics != nil {
+			p.metrics.IncProviderFailure(Name, asset.Symbol)
+		}
+		return nil, fmt.Errorf("%w: %v", domain.ErrProviderFailure, err)
+	}
+	insCode, ok := codes[NormalizeTicker(ticker)]
+	if !ok {
+		if p.metrics != nil {
+			p.metrics.IncProviderFailure(Name, asset.Symbol)
+		}
+		return nil, fmt.Errorf("%w: ticker %s not in market watch", domain.ErrProviderFailure, ticker)
+	}
+
+	start := p.now()
+	body, err := p.client.GetDailyHistory(ctx, insCode)
+	elapsed := p.now().Sub(start)
+	if p.metrics != nil {
+		p.metrics.ObserveProvider(Name, elapsed, err)
+	}
+	if err != nil {
+		if p.metrics != nil {
+			p.metrics.IncProviderFailure(Name, asset.Symbol)
+		}
+		return nil, fmt.Errorf("%w: %v", domain.ErrProviderFailure, err)
+	}
+	bars, err := ParseDailyHistory(body)
+	if err != nil {
+		if p.metrics != nil {
+			p.metrics.IncProviderFailure(Name, asset.Symbol)
+		}
+		return nil, fmt.Errorf("%w: %v", domain.ErrProviderFailure, err)
+	}
+	return bars, nil
+}
+
+func (p *Provider) loadInsCodes(ctx context.Context) (map[string]string, error) {
+	v, err, _ := p.group.Do("inscodes", func() (any, error) {
+		body, fetchErr := p.client.GetMarketWatch(ctx)
+		if fetchErr != nil {
+			return nil, fetchErr
+		}
+		return ParseInsCodes(body)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(map[string]string), nil
+}
+
 func (p *Provider) loadQuotes(ctx context.Context) (map[string]Quote, error) {
 	v, err, _ := p.group.Do("marketwatch", func() (any, error) {
 		start := p.now()

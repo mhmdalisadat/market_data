@@ -101,6 +101,18 @@ func (r *Router) FetchBatch(ctx context.Context, assets []domain.Asset) (map[str
 	return out, nil
 }
 
+func (r *Router) History(ctx context.Context, asset domain.Asset) ([]domain.Bar, error) {
+	p, err := r.providerFor(asset)
+	if err != nil {
+		return nil, err
+	}
+	hp, ok := p.(HistoryProvider)
+	if !ok {
+		return nil, domain.ErrHistoryUnavailable
+	}
+	return hp.History(ctx, asset)
+}
+
 func (r *Router) providerFor(asset domain.Asset) (Provider, error) {
 	for _, p := range r.providers {
 		if _, ok := asset.SourceID(p.Name()); ok {

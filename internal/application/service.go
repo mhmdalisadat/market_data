@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -26,6 +27,14 @@ type Service struct {
 	log      *slog.Logger
 	now      func() time.Time
 	group    singleflight.Group
+
+	historyMu sync.Mutex
+	history   map[string]historyEntry
+}
+
+type historyEntry struct {
+	bars      []domain.Bar
+	expiresAt time.Time
 }
 
 func NewService(
@@ -49,6 +58,7 @@ func NewService(
 		metrics:  metrics,
 		log:      log,
 		now:      time.Now,
+		history:  make(map[string]historyEntry),
 	}
 }
 
@@ -70,6 +80,68 @@ func (s *Service) GetAsset(symbol string) (domain.Asset, error) {
 
 func (s *Service) Categories() []domain.Category {
 	return s.registry.Categories()
+}
+
+func (s *Service) GetHistory(ctx context.Context, symbol string, from, to time.Time) (domain.History, error) {
+	asset, err := s.GetAsset(symbol)
+	if err != nil {
+		return domain.History{}, err
+	}
+	if from.IsZero() || to.IsZero() || from.After(to) {
+		return domain.History{}, domain.ErrInvalidRange
+	}
+	bars, err := s.historyFor(ctx, asset)
+	if err != nil {
+		return domain.History{}, err
+	}
+	filtered := make([]domain.Bar, 0, len(bars))
+	for _, bar := range bars {
+		day := bar.Date.UTC()
+		if day.Before(from) || day.After(to) {
+			continue
+		}
+		filtered = append(filtered, bar)
+	}
+	if len(filtered) == 0 {
+		return domain.History{}, domain.ErrHistoryUnavailable
+	}
+	providerName := ""
+	if hp, ok := s.provider.(provider.HistoryProvider); ok {
+		providerName = hp.Name()
+	}
+	if id, ok := asset.SourceID("tsetmc"); ok && id != "" {
+		providerName = "tsetmc"
+	} else if id, ok := asset.SourceID("tgju"); ok && id != "" {
+		providerName = "tgju"
+	}
+	return domain.HistoryFromBars(asset, providerName, filtered, from, to), nil
+}
+
+func (s *Service) historyFor(ctx context.Context, asset domain.Asset) ([]domain.Bar, error) {
+	now := s.now()
+	s.historyMu.Lock()
+	if entry, ok := s.history[asset.Symbol]; ok && now.Before(entry.expiresAt) {
+		bars := append([]domain.Bar(nil), entry.bars...)
+		s.historyMu.Unlock()
+		return bars, nil
+	}
+	s.historyMu.Unlock()
+
+	hp, ok := s.provider.(provider.HistoryProvider)
+	if !ok {
+		return nil, domain.ErrHistoryUnavailable
+	}
+	v, err, _ := s.group.Do("history:"+asset.Symbol, func() (any, error) {
+		return hp.History(ctx, asset)
+	})
+	if err != nil {
+		return nil, err
+	}
+	bars := v.([]domain.Bar)
+	s.historyMu.Lock()
+	s.history[asset.Symbol] = historyEntry{bars: bars, expiresAt: now.Add(30 * time.Minute)}
+	s.historyMu.Unlock()
+	return append([]domain.Bar(nil), bars...), nil
 }
 
 func (s *Service) GetPrice(ctx context.Context, symbol string) (domain.Quote, error) {

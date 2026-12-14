@@ -16,6 +16,7 @@ type marketWatchResponse struct {
 type marketWatchRow struct {
 	Ticker  string  `json:"lva"`
 	Name    string  `json:"lvc"`
+	InsCode string  `json:"insCode"`
 	Last    float64 `json:"pdv"`
 	Closing float64 `json:"pcl"`
 	HEven   int     `json:"hEven"`

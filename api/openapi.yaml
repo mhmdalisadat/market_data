@@ -102,6 +102,27 @@ paths:
           description: Unknown symbol
         "503":
           description: No usable price is available
+  /api/v1/history/{symbol}:
+    get:
+      summary: Daily OHLC history for one symbol
+      parameters:
+        - in: path
+          name: symbol
+          required: true
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Daily candles for the requested range
+        "404":
+          description: Unknown symbol
+        "503":
+          description: No usable history is available
   /api/v1/feeds/{symbol}:
     get:
       summary: Dorj-compatible price feed

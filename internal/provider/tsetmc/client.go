@@ -6,12 +6,18 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
-const marketWatchPath = "/api/ClosingPrice/GetMarketWatch"
+const (
+	marketWatchPath  = "/api/ClosingPrice/GetMarketWatch"
+	dailyHistoryPath = "/api/ClosingPrice/GetClosingPriceDailyList/"
+)
+
+var insCodePattern = regexp.MustCompile(`^[0-9]{1,20}$`)
 
 type Client struct {
 	baseURL     *url.URL
@@ -85,8 +91,31 @@ func (c *Client) MarketWatchURL() string {
 	return u.String()
 }
 
+func (c *Client) DailyHistoryURL(insCode string) (string, error) {
+	if !insCodePattern.MatchString(insCode) {
+		return "", fmt.Errorf("invalid instrument code")
+	}
+	u := *c.baseURL
+	u.Path = strings.TrimRight(c.baseURL.Path, "/") + dailyHistoryPath + insCode + "/0"
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String(), nil
+}
+
+func (c *Client) GetDailyHistory(ctx context.Context, insCode string) ([]byte, error) {
+	pageURL, err := c.DailyHistoryURL(insCode)
+	if err != nil {
+		return nil, err
+	}
+	return c.getWithRetry(ctx, pageURL)
+}
+
 func (c *Client) GetMarketWatch(ctx context.Context) ([]byte, error) {
 	pageURL := c.MarketWatchURL()
+	return c.getWithRetry(ctx, pageURL)
+}
+
+func (c *Client) getWithRetry(ctx context.Context, pageURL string) ([]byte, error) {
 	var lastErr error
 	backoff := c.backoff
 	if backoff <= 0 {

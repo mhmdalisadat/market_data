@@ -19,3 +19,9 @@ type BatchProvider interface {
 	Provider
 	FetchBatch(ctx context.Context, assets []domain.Asset) (map[string]domain.Price, error)
 }
+
+// HistoryProvider is optional. Comparison tools use daily candles from this interface.
+type HistoryProvider interface {
+	Provider
+	History(ctx context.Context, asset domain.Asset) ([]domain.Bar, error)
+}

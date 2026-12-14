@@ -39,6 +39,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/assets/{symbol}", s.getAsset)
 	api.HandleFunc("GET /api/v1/prices", s.listPrices)
 	api.HandleFunc("GET /api/v1/prices/{symbol}", s.getPrice)
+	api.HandleFunc("GET /api/v1/history/{symbol}", s.getHistory)
 	api.HandleFunc("GET /api/v1/feeds/{symbol}", s.getFeed)
 	api.HandleFunc("GET /api/v1/categories", s.listCategories)
 	mux.Handle("/api/", s.mw.Auth(api))
@@ -113,6 +114,48 @@ func (s *Server) getPrice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, itemResponse[domain.Quote]{Data: quote})
 }
 
+func (s *Server) getHistory(w http.ResponseWriter, r *http.Request) {
+	from, to, err := parseHistoryRange(r, time.Now().UTC())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "invalid date range")
+		return
+	}
+	history, err := s.svc.GetHistory(r.Context(), r.PathValue("symbol"), from, to)
+	if err != nil {
+		s.writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemResponse[domain.History]{Data: history})
+}
+
+func parseHistoryRange(r *http.Request, now time.Time) (time.Time, time.Time, error) {
+	to := dateOnly(now)
+	from := to.AddDate(-1, 0, 0)
+	if v := strings.TrimSpace(r.URL.Query().Get("to")); v != "" {
+		parsed, err := time.Parse("2006-01-02", v)
+		if err != nil {
+			return time.Time{}, time.Time{}, err
+		}
+		to = parsed
+	}
+	if v := strings.TrimSpace(r.URL.Query().Get("from")); v != "" {
+		parsed, err := time.Parse("2006-01-02", v)
+		if err != nil {
+			return time.Time{}, time.Time{}, err
+		}
+		from = parsed
+	}
+	if from.After(to) {
+		return time.Time{}, time.Time{}, domain.ErrInvalidRange
+	}
+	return from, to, nil
+}
+
+func dateOnly(t time.Time) time.Time {
+	u := t.UTC()
+	return time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 type priceFeed struct {
 	Value      string    `json:"value"`
 	ObservedAt time.Time `json:"observed_at"`
@@ -142,8 +185,12 @@ func (s *Server) writeDomainError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrAssetNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "asset not found")
-	case errors.Is(err, domain.ErrInvalidSymbol), errors.Is(err, domain.ErrInvalidCategory):
+	case errors.Is(err, domain.ErrInvalidSymbol), errors.Is(err, domain.ErrInvalidCategory), errors.Is(err, domain.ErrInvalidRange):
 		writeError(w, http.StatusBadRequest, "invalid_request", "invalid request")
+	case errors.Is(err, domain.ErrHistoryUnavailable), errors.Is(err, domain.ErrPriceUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "history is unavailable")
+	case errors.Is(err, domain.ErrProviderFailure):
+		writeError(w, http.StatusBadGateway, "provider_error", "upstream history failed")
 	default:
 		s.log.Error("request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
