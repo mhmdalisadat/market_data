@@ -39,7 +39,7 @@ paths:
           name: category
           schema:
             type: string
-            enum: [gold, silver, metal, currency, crypto, index]
+            enum: [gold, silver, metal, currency, crypto, index, stock]
         - in: query
           name: page
           schema: { type: integer, minimum: 1 }

@@ -14,7 +14,9 @@ import (
 	"github.com/avent/market-data/internal/cache"
 	"github.com/avent/market-data/internal/config"
 	"github.com/avent/market-data/internal/observability"
+	"github.com/avent/market-data/internal/provider"
 	"github.com/avent/market-data/internal/provider/tgju"
+	"github.com/avent/market-data/internal/provider/tsetmc"
 	"github.com/avent/market-data/internal/registry"
 	httptransport "github.com/avent/market-data/internal/transport/http"
 )
@@ -43,7 +45,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	client, err := tgju.NewClient(tgju.ClientConfig{
+	tgjuClient, err := tgju.NewClient(tgju.ClientConfig{
 		BaseURL:     cfg.TGJUBaseURL,
 		Timeout:     cfg.TGJUTimeout,
 		MaxRetries:  cfg.TGJUMaxRetries,
@@ -55,7 +57,26 @@ func main() {
 		os.Exit(1)
 	}
 
-	prov := tgju.NewProvider(client, metrics)
+	tsetmcClient, err := tsetmc.NewClient(tsetmc.ClientConfig{
+		BaseURL:     cfg.TSETMCBaseURL,
+		Timeout:     cfg.TSETMCTimeout,
+		MaxRetries:  cfg.TSETMCMaxRetries,
+		Backoff:     cfg.TSETMCRetryBackoff,
+		MinInterval: cfg.TSETMCMinInterval,
+	})
+	if err != nil {
+		log.Error("failed to create tsetmc client", "err", err)
+		os.Exit(1)
+	}
+
+	prov, err := provider.NewRouter(
+		tgju.NewProvider(tgjuClient, metrics),
+		tsetmc.NewProvider(tsetmcClient, metrics),
+	)
+	if err != nil {
+		log.Error("failed to create provider router", "err", err)
+		os.Exit(1)
+	}
 	priceCache := cache.NewTTL(cfg.CacheTTL)
 	svc := application.NewService(assets, prov, priceCache, cfg.CacheTTL, cfg.CacheMaxStale, metrics, log)
 	mw := httptransport.NewMiddleware(cfg.APIKeys, cfg.MaxRequestBodyBytes, cfg.RateLimitRPS, cfg.RateLimitBurst, metrics, log)

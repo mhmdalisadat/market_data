@@ -11,7 +11,13 @@ func TestDefaultRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"btc", "copper", "gold_18k", "gold_24k", "gold_ounce", "silver_999", "silver_ounce", "tse_index", "usd"}
+	want := []string{
+		"akhaber", "btc", "copper", "fakhuz", "fars", "femeli", "foolad",
+		"gold_18k", "gold_24k", "gold_ounce", "kchad", "khasapa", "khodro",
+		"rampena", "shabandar", "shasta", "shepna", "shetran", "silver_999",
+		"silver_ounce", "tse_index", "usd", "vapars", "vemellat", "vesaderat",
+		"vetejarat", "zob",
+	}
 	got := r.List("")
 	if len(got) != len(want) {
 		t.Fatalf("got %d assets", len(got))
@@ -33,6 +39,18 @@ func TestDefaultRegistry(t *testing.T) {
 
 	if _, err := r.Get("geram18"); err != domain.ErrAssetNotFound {
 		t.Fatalf("provider identifier must not be a public symbol, err=%v", err)
+	}
+
+	khodro, err := r.Get("khodro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticker, ok := khodro.SourceID(ProviderTSETMC)
+	if !ok || ticker != "خودرو" {
+		t.Fatalf("khodro source id = %q", ticker)
+	}
+	if khodro.Category != domain.CategoryStock {
+		t.Fatalf("khodro category %s", khodro.Category)
 	}
 }
 

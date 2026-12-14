@@ -12,11 +12,12 @@ const (
 	CategoryCurrency Category = "currency"
 	CategoryCrypto   Category = "crypto"
 	CategoryIndex    Category = "index"
+	CategoryStock    Category = "stock"
 )
 
 func (c Category) Valid() bool {
 	switch c {
-	case CategoryGold, CategorySilver, CategoryMetal, CategoryCurrency, CategoryCrypto, CategoryIndex:
+	case CategoryGold, CategorySilver, CategoryMetal, CategoryCurrency, CategoryCrypto, CategoryIndex, CategoryStock:
 		return true
 	default:
 		return false

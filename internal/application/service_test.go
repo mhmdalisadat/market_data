@@ -186,7 +186,7 @@ func TestScheduledRefreshServesCache(t *testing.T) {
 	svc := testService(t, prov, time.Minute)
 	svc.RefreshAll(context.Background())
 	calls := prov.calls.Load()
-	if calls != int32(len(samplePrices())) {
+	if calls != int32(len(registry.DefaultAssets())) {
 		t.Fatalf("refresh calls = %d", calls)
 	}
 	q, err := svc.GetPrice(context.Background(), "usd")

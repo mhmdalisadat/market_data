@@ -1,8 +1,8 @@
 # Market Data Provider
 
-Standalone Go service that collects market prices from TGJU, normalizes them, and exposes a stable REST API for other services.
+Standalone Go service that collects market prices from TGJU and TSETMC, normalizes them, and exposes a stable REST API for other services.
 
-Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, or profile identifiers.
+Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, TSETMC instrument codes, or Persian tickers.
 
 ## Current catalog
 
@@ -17,8 +17,26 @@ Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, or p
 | `usd` | Free-market US dollar | IRR | banknote |
 | `btc` | Bitcoin | USD | coin |
 | `tse_index` | Tehran Stock Exchange overall index | IRR | point |
+| `khodro` | Iran Khodro | IRR | share |
+| `foolad` | Mobarakeh Steel | IRR | share |
+| `shasta` | Social Security Investment Co | IRR | share |
+| `femeli` | National Iranian Copper | IRR | share |
+| `shabandar` | Bandar Abbas Oil Refining | IRR | share |
+| `shepna` | Esfahan Oil Refining | IRR | share |
+| `shetran` | Tehran Oil Refining | IRR | share |
+| `vemellat` | Bank Mellat | IRR | share |
+| `vetejarat` | Bank Tejarat | IRR | share |
+| `vesaderat` | Bank Saderat | IRR | share |
+| `vapars` | Bank Parsian | IRR | share |
+| `khasapa` | SAIPA | IRR | share |
+| `zob` | Esfahan Steel | IRR | share |
+| `fakhuz` | Khuzestan Steel | IRR | share |
+| `fars` | Persian Gulf Petrochemical | IRR | share |
+| `rampena` | MAPNA Group | IRR | share |
+| `akhaber` | Telecommunication Company of Iran | IRR | share |
+| `kchad` | Chadormalu Mining and Industrial | IRR | share |
 
-`price` is the market price after the service applies the source decimal scale. For example gold ounce `3725.94` means `3725.94` USD. Clients do not divide the value.
+`price` is the market price after the service applies the source decimal scale. For example gold ounce `3725.94` means `3725.94` USD. Stock prices are last-trade rials per share. Clients do not divide the value.
 
 Dorj reads two feeds from this service:
 
@@ -40,15 +58,16 @@ Stale quotes are never labeled fresh.
 Modular monolith:
 
 - `internal/domain`: assets, prices, freshness
-- `internal/provider`: provider interface
+- `internal/provider`: provider interface and multi-provider router
 - `internal/provider/tgju`: TGJU HTTP client and HTML parser
+- `internal/provider/tsetmc`: TSETMC market-watch JSON client
 - `internal/registry`: asset catalog
 - `internal/cache`: in-memory TTL cache
 - `internal/application`: fetch, cache, batch, stale handling
 - `internal/transport/http`: REST API
 - `internal/config`, `internal/observability`
 
-A new provider can be added by implementing `provider.Provider` and registering source IDs. Public API symbols stay unchanged.
+A new provider can be added by implementing `provider.Provider` and registering source IDs. Public API symbols stay unchanged. The router sends each asset to the provider named in its source IDs, so TGJU quotes and TSETMC stock quotes share the same cache and REST API.
 
 TGJU parsing uses the live profile markup:
 
@@ -57,6 +76,14 @@ TGJU parsing uses the live profile markup:
 - source time: `زمان ثبت آخرین نرخ`
 
 The TSE index is sourced from `gc30`. The older `bourse` profile is not used because it is stale.
+
+TSETMC stock prices come from one market-watch request:
+
+- `GET https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch`
+- last trade `pdv`, falling back to closing price `pcl`
+- ticker match is independent of Arabic/Persian `ي/ی` and `ك/ک`
+
+This is the same TSETMC JSON surface used by libraries such as finpy-tse. The Go service does not embed Python.
 
 ## Run
 
@@ -76,17 +103,23 @@ CACHE_MAX_STALE=1h
 LOG_LEVEL=info
 TGJU_TIMEOUT=20s
 TGJU_MIN_INTERVAL=250ms
+TSETMC_TIMEOUT=20s
+TSETMC_MIN_INTERVAL=250ms
 ```
 
-Prices are fetched in the background at startup and then every 5 minutes. API requests read that cache. A quote stays `fresh` for 6 minutes. If TGJU fails, the last quote is returned as `stale` for up to 1 hour.
+Prices are fetched in the background at startup and then every 5 minutes. API requests read that cache. A quote stays `fresh` for 6 minutes. If a provider fails, the last quote is returned as `stale` for up to 1 hour.
 
 `API_KEYS` accepts a comma-separated list. The process exits if no key is configured.
 
 Local run:
 
 ```bash
-API_KEYS=secret-one make run
+cp .env.example .env
+# put a real key in API_KEYS
+make run
 ```
+
+`make run` reads `.env` from the current directory. A process environment variable still wins over the file, so Docker and Swarm keep using injected `API_KEYS`.
 
 Send the key on every `/api` and `/metrics` request:
 
@@ -104,6 +137,9 @@ curl -s -H "X-API-Key: secret-one" http://localhost:8080/api/v1/assets
 curl -s -H "X-API-Key: secret-one" http://localhost:8080/api/v1/prices/gold_18k
 curl -s -H "X-API-Key: secret-one" "http://localhost:8080/api/v1/prices?symbols=usd,btc,tse_index"
 curl -s -H "X-API-Key: secret-one" "http://localhost:8080/api/v1/prices?category=gold"
+curl -s -H "X-API-Key: secret-one" http://localhost:8080/api/v1/prices/khodro
+curl -s -H "X-API-Key: secret-one" "http://localhost:8080/api/v1/prices?category=stock"
+curl -s -H "X-API-Key: secret-one" http://localhost:8080/api/v1/feeds/foolad
 curl -s -H "X-API-Key: $API_KEY" https://price.aventco.ir/api/v1/prices/usd
 ```
 
@@ -113,7 +149,7 @@ Go client example: [`examples/client/main.go`](examples/client/main.go)
 
 ## Tests
 
-Tests use HTML fixtures and `httptest`. They do not call live TGJU.
+Tests use HTML/JSON fixtures and `httptest`. They do not call live TGJU or TSETMC.
 
 ```bash
 make fmt

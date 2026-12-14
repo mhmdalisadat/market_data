@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bufio"
 	"fmt"
 	"net/url"
 	"os"
@@ -29,10 +30,16 @@ type Config struct {
 	TGJUMaxRetries      int
 	TGJURetryBackoff    time.Duration
 	TGJUMinInterval     time.Duration
+	TSETMCBaseURL       string
+	TSETMCTimeout       time.Duration
+	TSETMCMaxRetries    int
+	TSETMCRetryBackoff  time.Duration
+	TSETMCMinInterval   time.Duration
 	LogLevel            string
 }
 
 func Load() (Config, error) {
+	loadDotEnv(".env")
 	keys, err := loadAPIKeys()
 	if err != nil {
 		return Config{}, err
@@ -57,6 +64,11 @@ func Load() (Config, error) {
 		TGJUMaxRetries:      envInt("TGJU_MAX_RETRIES", 3),
 		TGJURetryBackoff:    envDuration("TGJU_RETRY_BACKOFF", 200*time.Millisecond),
 		TGJUMinInterval:     250 * time.Millisecond,
+		TSETMCBaseURL:       env("TSETMC_BASE_URL", "https://cdn.tsetmc.com"),
+		TSETMCTimeout:       20 * time.Second,
+		TSETMCMaxRetries:    envInt("TSETMC_MAX_RETRIES", 3),
+		TSETMCRetryBackoff:  envDuration("TSETMC_RETRY_BACKOFF", 200*time.Millisecond),
+		TSETMCMinInterval:   250 * time.Millisecond,
 		LogLevel:            "info",
 	}
 	if err := cfg.Validate(); err != nil {
@@ -109,7 +121,61 @@ func (c Config) Validate() error {
 	if c.TGJUMinInterval < 0 {
 		return fmt.Errorf("TGJU_MIN_INTERVAL cannot be negative")
 	}
+	tsetmcURL, err := url.Parse(c.TSETMCBaseURL)
+	if err != nil || tsetmcURL.Scheme == "" || tsetmcURL.Host == "" {
+		return fmt.Errorf("TSETMC_BASE_URL must be an absolute URL")
+	}
+	if c.TSETMCTimeout <= 0 {
+		return fmt.Errorf("TSETMC_TIMEOUT must be positive")
+	}
+	if c.TSETMCMaxRetries < 1 || c.TSETMCMaxRetries > 5 {
+		return fmt.Errorf("TSETMC_MAX_RETRIES must be between 1 and 5")
+	}
+	if c.TSETMCRetryBackoff <= 0 {
+		return fmt.Errorf("TSETMC_RETRY_BACKOFF must be positive")
+	}
+	if c.TSETMCMinInterval < 0 {
+		return fmt.Errorf("TSETMC_MIN_INTERVAL cannot be negative")
+	}
 	return nil
+}
+
+func loadDotEnv(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		if key == "" {
+			continue
+		}
+		if _, exists := os.LookupEnv(key); exists {
+			continue
+		}
+		_ = os.Setenv(key, unquoteEnv(strings.TrimSpace(value)))
+	}
+}
+
+func unquoteEnv(value string) string {
+	if len(value) >= 2 {
+		if (value[0] == '"' && value[len(value)-1] == '"') || (value[0] == '\'' && value[len(value)-1] == '\'') {
+			return value[1 : len(value)-1]
+		}
+	}
+	return value
 }
 
 func env(key, fallback string) string {

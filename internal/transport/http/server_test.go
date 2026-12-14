@@ -71,6 +71,12 @@ func TestHealthReadyAndAssets(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("assets %d %s", rr.Code, rr.Body.String())
 	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/assets?category=stock", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("stock assets %d %s", rr.Code, rr.Body.String())
+	}
 }
 
 func TestPriceEndpointsAndErrors(t *testing.T) {

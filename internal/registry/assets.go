@@ -2,10 +2,14 @@ package registry
 
 import "github.com/avent/market-data/internal/domain"
 
-const ProviderTGJU = "tgju"
+const (
+	ProviderTGJU   = "tgju"
+	ProviderTSETMC = "tsetmc"
+)
 
 // DefaultAssets is the initial catalog requested for this service.
 // TGJU profile identifiers were verified against live profile pages.
+// TSETMC tickers are the Persian symbols used by the market watch JSON feed.
 // gc30 is the current Tehran Stock Exchange overall index.
 // The older bourse profile is intentionally excluded because it is stale.
 func DefaultAssets() []domain.Asset {
@@ -109,5 +113,37 @@ func DefaultAssets() []domain.Asset {
 			Currency: "IRR",
 			Unit:     "point",
 		},
+		stockAsset("khodro", "Iran Khodro", "خودرو"),
+		stockAsset("foolad", "Mobarakeh Steel", "فولاد"),
+		stockAsset("shasta", "Social Security Investment Co", "شستا"),
+		stockAsset("femeli", "National Iranian Copper", "فملي"),
+		stockAsset("shabandar", "Bandar Abbas Oil Refining", "شبندر"),
+		stockAsset("shepna", "Esfahan Oil Refining", "شپنا"),
+		stockAsset("shetran", "Tehran Oil Refining", "شتران"),
+		stockAsset("vemellat", "Bank Mellat", "وبملت"),
+		stockAsset("vetejarat", "Bank Tejarat", "وتجارت"),
+		stockAsset("vesaderat", "Bank Saderat", "وبصادر"),
+		stockAsset("vapars", "Bank Parsian", "وپارس"),
+		stockAsset("khasapa", "SAIPA", "خساپا"),
+		stockAsset("zob", "Esfahan Steel", "ذوب"),
+		stockAsset("fakhuz", "Khuzestan Steel", "فخوز"),
+		stockAsset("fars", "Persian Gulf Petrochemical", "فارس"),
+		stockAsset("rampena", "MAPNA Group", "رمپنا"),
+		stockAsset("akhaber", "Telecommunication Company of Iran", "اخابر"),
+		stockAsset("kchad", "Chadormalu Mining and Industrial", "كچاد"),
+	}
+}
+
+func stockAsset(symbol, name, ticker string) domain.Asset {
+	return domain.Asset{
+		ID:       symbol,
+		Symbol:   symbol,
+		Name:     name,
+		Category: domain.CategoryStock,
+		SourceIDs: map[string]string{
+			ProviderTSETMC: ticker,
+		},
+		Currency: "IRR",
+		Unit:     "share",
 	}
 }
