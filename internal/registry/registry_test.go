@@ -12,11 +12,20 @@ func TestDefaultRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"akhaber", "btc", "copper", "fakhuz", "fars", "femeli", "foolad",
-		"gold_18k", "gold_24k", "gold_ounce", "kchad", "khasapa", "khodro",
-		"rampena", "shabandar", "shasta", "shepna", "shetran", "silver_999",
-		"silver_ounce", "tse_index", "usd", "vapars", "vemellat", "vesaderat",
-		"vetejarat", "zob",
+		"abasia", "akhaber", "ako", "asiatech", "balas", "bfajr", "bmila", "bpas",
+		"bswitch", "btc", "btrans", "chafst", "chap", "chkhazar", "chnopa", "copper",
+		"entekhab", "esteghlal", "fakhuz", "fakoor", "fama", "farak", "fars", "femeli",
+		"foolad", "ghasem", "ghbehshahr", "ghhokmat", "ghkurosh", "gold_18k", "gold_24k",
+		"gold_ounce", "goshan", "hafari", "hamrah", "hfars", "hiweb", "hkeshti", "hkhazar",
+		"kala", "kansar", "kchad", "khamedan", "khasapa", "khbazres", "khodro", "khsadra",
+		"kmaseh", "kolan", "kparvar", "kpashir", "kperspolis", "ksaveh", "ktabas", "lotus",
+		"lpars", "lpayam", "madira", "mobin", "mohtasham", "nakhris", "neyshekar", "ofogh",
+		"persepolis", "pkavir", "pyazd", "rampena", "ranfor", "saba", "samga", "samid",
+		"sepid", "sfars", "shabandar", "shasta", "shepna", "shetran", "shsakht", "silver_999",
+		"silver_ounce", "sita", "spahran", "system", "taban", "tasiko", "tayra", "tipiko",
+		"tse_index", "usd", "vaafari", "valbahman", "valnovin", "vamaaden", "vapakhsh",
+		"vapars", "vemellat", "vesaderat", "vetejarat", "vghadir", "vhonar", "vkharazm",
+		"vmelli", "vshahr", "zkosar", "zob",
 	}
 	got := r.List("")
 	if len(got) != len(want) {

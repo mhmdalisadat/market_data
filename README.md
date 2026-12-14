@@ -35,6 +35,86 @@ Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, TSET
 | `rampena` | MAPNA Group | IRR | share |
 | `akhaber` | Telecommunication Company of Iran | IRR | share |
 | `kchad` | Chadormalu Mining and Industrial | IRR | share |
+| `sepid` | Sepid Makian | IRR | share |
+| `zkosar` | Kosar Agricultural Investment | IRR | share |
+| `ktabas` | Negin Tabas Coal | IRR | share |
+| `kparvar` | Parvadeh Tabas Coal Processing | IRR | share |
+| `shsakht` | Oil Industries Engineering and Construction | IRR | share |
+| `hafari` | North Drilling | IRR | share |
+| `tasiko` | Sadr Tamin Investment | IRR | share |
+| `vamaaden` | Mines and Metals Development | IRR | share |
+| `kansar` | Refractory Miners | IRR | share |
+| `kmaseh` | Foundry Sand Supply | IRR | share |
+| `mohtasham` | Alborz Mashhad Textile | IRR | share |
+| `nakhris` | Khosravi Khorasan Spinning | IRR | share |
+| `vmelli` | Melli Industrial Group | IRR | share |
+| `chkhazar` | Caspian Khazar Wood | IRR | share |
+| `chnopa` | Neopan 22 Bahman | IRR | share |
+| `chap` | Asan Qazvin Printing | IRR | share |
+| `kolan` | Colan Cell | IRR | share |
+| `chafst` | Offset Printing | IRR | share |
+| `pyazd` | Yazd Tire | IRR | share |
+| `pkavir` | Kavir Tire | IRR | share |
+| `ako` | Ako Iranian Battery | IRR | share |
+| `madira` | Madiran Industries | IRR | share |
+| `farak` | Machine Sazi Arak | IRR | share |
+| `fama` | Ama Industrial | IRR | share |
+| `entekhab` | Entekhab Electronic Group | IRR | share |
+| `tayra` | Iran Tractor | IRR | share |
+| `btrans` | Iran Transfo | IRR | share |
+| `bswitch` | Pars Switch | IRR | share |
+| `lpars` | Pars Electric | IRR | share |
+| `lpayam` | Payam Industries | IRR | share |
+| `neyshekar` | Sugarcane Development | IRR | share |
+| `ghhokmat` | Hegmatan Sugar | IRR | share |
+| `vghadir` | Ghadir Investment | IRR | share |
+| `mobin` | Mobin Energy Persian Gulf | IRR | share |
+| `bfajr` | Fajr Energy Persian Gulf | IRR | share |
+| `abasia` | Asia Water Development | IRR | share |
+| `ghkurosh` | Kourosh Food Industry | IRR | share |
+| `ghbehshahr` | Behshahr Industrial | IRR | share |
+| `tipiko` | Tamin Pharmaceutical Investment | IRR | share |
+| `vapakhsh` | Darou Pakhsh | IRR | share |
+| `taban` | Taban Farda Petrochemical | IRR | share |
+| `khsadra` | Iran Marine Industrial | IRR | share |
+| `balas` | Railway Construction and Installation | IRR | share |
+| `bmila` | Milad Pars Investment | IRR | share |
+| `ofogh` | Ofogh Kourosh Chain Stores | IRR | share |
+| `ghasem` | Ghasem Iran | IRR | share |
+| `ksaveh` | Sina Tile and Ceramic | IRR | share |
+| `kperspolis` | Persepolis Tile and Stone | IRR | share |
+| `sita` | Tamin Cement Investment | IRR | share |
+| `sfars` | Fars and Khuzestan Cement | IRR | share |
+| `kpashir` | Iran Glass Wool | IRR | share |
+| `khamedan` | Hamedan Glass | IRR | share |
+| `samga` | Cultural Heritage Investment Group | IRR | share |
+| `goshan` | Shandiz Padideh International | IRR | share |
+| `saba` | Saba Tamin Financial Group | IRR | share |
+| `vkharazm` | Kharazmi Investment | IRR | share |
+| `vshahr` | Bank Shahr | IRR | share |
+| `valnovin` | Eghtesad Novin Leasing | IRR | share |
+| `valbahman` | Bahman Leasing | IRR | share |
+| `hkeshti` | Islamic Republic of Iran Shipping | IRR | share |
+| `hfars` | Persian Gulf International Transport | IRR | share |
+| `hkhazar` | Caspian Sea Shipping | IRR | share |
+| `hamrah` | Mobile Telecommunication Company of Iran | IRR | share |
+| `bpas` | Pasargad Insurance | IRR | share |
+| `vaafari` | Karafarin Insurance | IRR | share |
+| `kala` | Iran Mercantile Exchange | IRR | share |
+| `lotus` | Lotus Parsian Investment Bank | IRR | share |
+| `spahran` | Sepehr Tehran Construction | IRR | share |
+| `samid` | Omid Development and Construction | IRR | share |
+| `khbazres` | Iran Engineering Inspection | IRR | share |
+| `system` | Hamkaran System | IRR | share |
+| `ranfor` | Informatics Services | IRR | share |
+| `asiatech` | Asiatech Data Transmission | IRR | share |
+| `hiweb` | HiWEB | IRR | share |
+| `fakoor` | Fakoor Sanat Tehran | IRR | share |
+| `vhonar` | Iran Art Development Group | IRR | share |
+| `persepolis` | Persepolis | IRR | share |
+| `esteghlal` | Esteghlal | IRR | share |
+
+Stock rows after the original liquid names are the two largest ordinary shares in each active TSE industry group, ranked by closing price times shares outstanding. Groups with one listed share contribute that share. The original liquid names remain in the catalog.
 
 `price` is the market price after the service applies the source decimal scale. For example gold ounce `3725.94` means `3725.94` USD. Stock prices are last-trade rials per share. Clients do not divide the value.
 
