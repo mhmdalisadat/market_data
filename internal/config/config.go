@@ -35,6 +35,11 @@ type Config struct {
 	TSETMCMaxRetries    int
 	TSETMCRetryBackoff  time.Duration
 	TSETMCMinInterval   time.Duration
+	YahooBaseURL        string
+	YahooTimeout        time.Duration
+	YahooMaxRetries     int
+	YahooRetryBackoff   time.Duration
+	YahooMinInterval    time.Duration
 	LogLevel            string
 }
 
@@ -45,7 +50,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{
-		HTTPAddr:            ":8080",
+		HTTPAddr:            env("HTTP_ADDR", ":8080"),
 		ReadTimeout:         envDuration("HTTP_READ_TIMEOUT", 10*time.Second),
 		WriteTimeout:        envDuration("HTTP_WRITE_TIMEOUT", 60*time.Second),
 		IdleTimeout:         envDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
@@ -69,6 +74,11 @@ func Load() (Config, error) {
 		TSETMCMaxRetries:    envInt("TSETMC_MAX_RETRIES", 3),
 		TSETMCRetryBackoff:  envDuration("TSETMC_RETRY_BACKOFF", 200*time.Millisecond),
 		TSETMCMinInterval:   250 * time.Millisecond,
+		YahooBaseURL:        env("YAHOO_BASE_URL", "https://query1.finance.yahoo.com"),
+		YahooTimeout:        envDuration("YAHOO_TIMEOUT", 25*time.Second),
+		YahooMaxRetries:     envInt("YAHOO_MAX_RETRIES", 2),
+		YahooRetryBackoff:   envDuration("YAHOO_RETRY_BACKOFF", 200*time.Millisecond),
+		YahooMinInterval:    250 * time.Millisecond,
 		LogLevel:            "info",
 	}
 	if err := cfg.Validate(); err != nil {
@@ -136,6 +146,22 @@ func (c Config) Validate() error {
 	}
 	if c.TSETMCMinInterval < 0 {
 		return fmt.Errorf("TSETMC_MIN_INTERVAL cannot be negative")
+	}
+	yahooURL, err := url.Parse(c.YahooBaseURL)
+	if err != nil || yahooURL.Scheme == "" || yahooURL.Host == "" {
+		return fmt.Errorf("YAHOO_BASE_URL must be an absolute URL")
+	}
+	if c.YahooTimeout <= 0 {
+		return fmt.Errorf("YAHOO_TIMEOUT must be positive")
+	}
+	if c.YahooMaxRetries < 1 || c.YahooMaxRetries > 5 {
+		return fmt.Errorf("YAHOO_MAX_RETRIES must be between 1 and 5")
+	}
+	if c.YahooRetryBackoff <= 0 {
+		return fmt.Errorf("YAHOO_RETRY_BACKOFF must be positive")
+	}
+	if c.YahooMinInterval < 0 {
+		return fmt.Errorf("YAHOO_MIN_INTERVAL cannot be negative")
 	}
 	return nil
 }

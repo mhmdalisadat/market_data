@@ -74,3 +74,54 @@ func TestClientHonorsContextCancel(t *testing.T) {
 		t.Fatal("expected context error")
 	}
 }
+
+func TestInstrumentSearchURLEncodesPersianOnce(t *testing.T) {
+	client, err := NewClient(ClientConfig{BaseURL: "https://cdn.tsetmc.com", MaxRetries: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.InstrumentSearchURL("پیزد")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "https://cdn.tsetmc.com/api/Instrument/GetInstrumentSearch/%D9%BE%DB%8C%D8%B2%D8%AF"
+	if got != want {
+		t.Fatalf("got %s want %s", got, want)
+	}
+}
+
+func TestClientDailyHistoryFallsBackToLimitedDepth(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		switch r.URL.Path {
+		case "/api/ClosingPrice/GetClosingPriceDailyList/123/0":
+			http.Error(w, "boom", http.StatusInternalServerError)
+		case "/api/ClosingPrice/GetClosingPriceDailyList/123/400":
+			_, _ = w.Write([]byte(`{"closingPriceDaily":[{"dEven":20261216,"pClosing":10,"zTotTran":1,"qTotTran5J":1}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := NewClient(ClientConfig{
+		BaseURL:    srv.URL,
+		Timeout:    time.Second,
+		MaxRetries: 1,
+		HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := client.GetDailyHistory(context.Background(), "123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(body) == 0 {
+		t.Fatal("empty fallback body")
+	}
+	if hits.Load() < 2 {
+		t.Fatalf("expected full then fallback request, hits=%d", hits.Load())
+	}
+}

@@ -3,6 +3,7 @@ package tsetmc
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -20,8 +21,19 @@ type dailyRow struct {
 	Low        float64 `json:"priceMin"`
 	Close      float64 `json:"pClosing"`
 	Last       float64 `json:"pDrCotVal"`
+	Yesterday  float64 `json:"priceYesterday"`
 	Volume     float64 `json:"qTotTran5J"`
 	TradeCount float64 `json:"zTotTran"`
+}
+
+type rawDailyBar struct {
+	Date      time.Time
+	Open      float64
+	High      float64
+	Low       float64
+	Final     float64 // pClosing — قیمت پایانی
+	Yesterday float64 // priceYesterday — مرجع روز بعد
+	Volume    int64
 }
 
 func ParseInsCodes(body []byte) (map[string]string, error) {
@@ -51,7 +63,7 @@ func ParseDailyHistory(body []byte) ([]domain.Bar, error) {
 	if len(payload.ClosingPriceDaily) == 0 {
 		return nil, fmt.Errorf("empty daily history")
 	}
-	out := make([]domain.Bar, 0, len(payload.ClosingPriceDaily))
+	raw := make([]rawDailyBar, 0, len(payload.ClosingPriceDaily))
 	seen := map[string]struct{}{}
 	for _, row := range payload.ClosingPriceDaily {
 		if row.TradeCount == 0 && row.Volume == 0 {
@@ -61,24 +73,24 @@ func ParseDailyHistory(body []byte) ([]domain.Bar, error) {
 		if err != nil {
 			continue
 		}
-		closePx, ok := positiveInt(row.Close)
-		if !ok {
-			closePx, ok = positiveInt(row.Last)
+		final := row.Close
+		if final <= 0 {
+			final = row.Last
 		}
-		if !ok {
+		if final <= 0 {
 			continue
 		}
-		open, _ := positiveInt(row.Open)
-		high, _ := positiveInt(row.High)
-		low, _ := positiveInt(row.Low)
-		if open == 0 {
-			open = closePx
+		open := row.Open
+		high := row.High
+		low := row.Low
+		if open <= 0 {
+			open = final
 		}
-		if high == 0 {
-			high = closePx
+		if high <= 0 {
+			high = final
 		}
-		if low == 0 {
-			low = closePx
+		if low <= 0 {
+			low = final
 		}
 		key := day.Format("2006-01-02")
 		if _, exists := seen[key]; exists {
@@ -86,21 +98,100 @@ func ParseDailyHistory(body []byte) ([]domain.Bar, error) {
 		}
 		seen[key] = struct{}{}
 		vol, _ := positiveInt(row.Volume)
+		raw = append(raw, rawDailyBar{
+			Date:      day,
+			Open:      open,
+			High:      high,
+			Low:       low,
+			Final:     final,
+			Yesterday: row.Yesterday,
+			Volume:    vol,
+		})
+	}
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("no usable daily history rows")
+	}
+	sort.Slice(raw, func(i, j int) bool { return raw[i].Date.Before(raw[j].Date) })
+	adjustClosingPrices(raw)
+
+	out := make([]domain.Bar, 0, len(raw))
+	for _, bar := range raw {
+		closePx := roundPrice(bar.Final)
+		if closePx <= 0 {
+			continue
+		}
+		open := roundPrice(bar.Open)
+		high := roundPrice(bar.High)
+		low := roundPrice(bar.Low)
+		if open <= 0 {
+			open = closePx
+		}
+		if high <= 0 {
+			high = closePx
+		}
+		if low <= 0 {
+			low = closePx
+		}
 		out = append(out, domain.Bar{
-			Date:   day,
+			Date:   bar.Date,
 			Open:   open,
 			High:   high,
 			Low:    low,
 			Close:  closePx,
 			Scale:  0,
-			Volume: vol,
+			Volume: bar.Volume,
 		})
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no usable daily history rows")
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Date.Before(out[j].Date) })
 	return out, nil
+}
+
+// adjustClosingPrices applies the finpy-tse price-adjustment chain so Close is
+// adjusted closing (قیمت پایانی تعدیل‌شده / Adj Final). The newest bar stays at
+// the raw closing level; earlier bars are scaled across capital-increase and
+// dividend gaps using next-day priceYesterday / today pClosing.
+func adjustClosingPrices(bars []rawDailyBar) {
+	n := len(bars)
+	if n == 0 {
+		return
+	}
+	coef := make([]float64, n)
+	for i := 0; i < n; i++ {
+		coef[i] = 1
+		if i+1 >= n {
+			continue
+		}
+		final := bars[i].Final
+		nextYesterday := bars[i+1].Yesterday
+		if final <= 0 || nextYesterday <= 0 {
+			continue
+		}
+		ratio := nextYesterday / final
+		if ratio <= 0 || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
+			continue
+		}
+		coef[i] = ratio
+	}
+	adj := 1.0
+	for i := n - 1; i >= 0; i-- {
+		adj *= coef[i]
+		if adj <= 0 || math.IsNaN(adj) || math.IsInf(adj, 0) {
+			adj = 1
+		}
+		bars[i].Open *= adj
+		bars[i].High *= adj
+		bars[i].Low *= adj
+		bars[i].Final *= adj
+	}
+}
+
+func roundPrice(v float64) int64 {
+	if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	return int64(math.Round(v))
 }
 
 func parseDEven(v int) (time.Time, error) {

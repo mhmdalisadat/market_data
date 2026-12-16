@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -93,5 +94,60 @@ func TestProviderFailureDoesNotInventPrice(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected provider failure")
+	}
+}
+
+func TestProviderHistoryFallsBackToInstrumentSearch(t *testing.T) {
+	watch, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "fixtures", "tsetmc", "marketwatch.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	search, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "fixtures", "tsetmc", "instrument_search_pyazd.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	daily, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "fixtures", "tsetmc", "daily_femeli.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/ClosingPrice/GetMarketWatch":
+			_, _ = w.Write(watch)
+		case strings.HasPrefix(r.URL.Path, "/api/Instrument/GetInstrumentSearch/"):
+			_, _ = w.Write(search)
+		case strings.Contains(r.URL.Path, "/api/ClosingPrice/GetClosingPriceDailyList/32784604551756178/"):
+			_, _ = w.Write(daily)
+		case strings.Contains(r.URL.Path, "/api/ClosingPrice/GetClosingPriceDailyList/"):
+			// Stale listings: older last day so freshest picker keeps the active code.
+			_, _ = w.Write([]byte(`{"closingPriceDaily":[{"dEven":20100101,"pClosing":1000,"priceYesterday":1000,"zTotTran":1,"qTotTran5J":1}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := NewClient(ClientConfig{
+		BaseURL:    srv.URL,
+		Timeout:    2 * time.Second,
+		MaxRetries: 1,
+		HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewProvider(client, nil)
+	bars, err := p.History(context.Background(), domain.Asset{
+		Symbol:    "pyazd",
+		SourceIDs: map[string]string{"tsetmc": "پیزد"},
+		Currency:  "IRR",
+		Unit:      "share",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bars) == 0 {
+		t.Fatal("expected history bars")
 	}
 }

@@ -29,6 +29,10 @@ func TestValidateRejectsBadTGJUURL(t *testing.T) {
 		TSETMCTimeout:       time.Second,
 		TSETMCMaxRetries:    2,
 		TSETMCRetryBackoff:  time.Millisecond,
+		YahooBaseURL:        "https://query1.finance.yahoo.com",
+		YahooTimeout:        time.Second,
+		YahooMaxRetries:     2,
+		YahooRetryBackoff:   time.Millisecond,
 	}
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("expected invalid base URL")

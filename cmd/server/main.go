@@ -17,6 +17,7 @@ import (
 	"github.com/avent/market-data/internal/provider"
 	"github.com/avent/market-data/internal/provider/tgju"
 	"github.com/avent/market-data/internal/provider/tsetmc"
+	"github.com/avent/market-data/internal/provider/yahoo"
 	"github.com/avent/market-data/internal/registry"
 	httptransport "github.com/avent/market-data/internal/transport/http"
 )
@@ -69,9 +70,22 @@ func main() {
 		os.Exit(1)
 	}
 
+	yahooClient, err := yahoo.NewClient(yahoo.ClientConfig{
+		BaseURL:     cfg.YahooBaseURL,
+		Timeout:     cfg.YahooTimeout,
+		MaxRetries:  cfg.YahooMaxRetries,
+		Backoff:     cfg.YahooRetryBackoff,
+		MinInterval: cfg.YahooMinInterval,
+	})
+	if err != nil {
+		log.Error("failed to create yahoo client", "err", err)
+		os.Exit(1)
+	}
+
 	prov, err := provider.NewRouter(
 		tgju.NewProvider(tgjuClient, metrics),
 		tsetmc.NewProvider(tsetmcClient, metrics),
+		yahoo.NewProvider(yahooClient, metrics),
 	)
 	if err != nil {
 		log.Error("failed to create provider router", "err", err)

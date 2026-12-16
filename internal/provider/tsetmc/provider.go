@@ -90,19 +90,12 @@ func (p *Provider) History(ctx context.Context, asset domain.Asset) ([]domain.Ba
 	if !ok {
 		return nil, fmt.Errorf("%w: missing tsetmc identifier for %s", domain.ErrProviderFailure, asset.Symbol)
 	}
-	codes, err := p.loadInsCodes(ctx)
+	insCode, err := p.resolveInsCode(ctx, ticker)
 	if err != nil {
 		if p.metrics != nil {
 			p.metrics.IncProviderFailure(Name, asset.Symbol)
 		}
 		return nil, fmt.Errorf("%w: %v", domain.ErrProviderFailure, err)
-	}
-	insCode, ok := codes[NormalizeTicker(ticker)]
-	if !ok {
-		if p.metrics != nil {
-			p.metrics.IncProviderFailure(Name, asset.Symbol)
-		}
-		return nil, fmt.Errorf("%w: ticker %s not in market watch", domain.ErrProviderFailure, ticker)
 	}
 
 	start := p.now()
@@ -125,6 +118,70 @@ func (p *Provider) History(ctx context.Context, asset domain.Asset) ([]domain.Ba
 		return nil, fmt.Errorf("%w: %v", domain.ErrProviderFailure, err)
 	}
 	return bars, nil
+}
+
+func (p *Provider) resolveInsCode(ctx context.Context, ticker string) (string, error) {
+	key := NormalizeTicker(ticker)
+	codes, err := p.loadInsCodes(ctx)
+	if err == nil {
+		if insCode, ok := codes[key]; ok {
+			return insCode, nil
+		}
+	}
+	return p.searchInsCode(ctx, ticker)
+}
+
+func (p *Provider) searchInsCode(ctx context.Context, ticker string) (string, error) {
+	key := "search:" + NormalizeTicker(ticker)
+	v, err, _ := p.group.Do(key, func() (any, error) {
+		body, fetchErr := p.client.GetInstrumentSearch(ctx, ticker)
+		if fetchErr != nil {
+			return "", fetchErr
+		}
+		hits, parseErr := ParseInstrumentSearch(body)
+		if parseErr != nil {
+			return "", parseErr
+		}
+		candidates := SelectInsCodes(ticker, hits)
+		if len(candidates) == 0 {
+			return "", fmt.Errorf("ticker %s not found in instrument search", ticker)
+		}
+		if len(candidates) == 1 {
+			return candidates[0], nil
+		}
+		return p.pickFreshestInsCode(ctx, candidates)
+	})
+	if err != nil {
+		return "", err
+	}
+	return v.(string), nil
+}
+
+func (p *Provider) pickFreshestInsCode(ctx context.Context, candidates []string) (string, error) {
+	bestCode := candidates[0]
+	bestDay := 0
+	var lastErr error
+	for _, code := range candidates {
+		pageURL, err := p.client.DailyHistoryURL(code, 1)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, err := p.client.getWithRetry(ctx, pageURL)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		day := LatestHistoryDay(body)
+		if day > bestDay {
+			bestDay = day
+			bestCode = code
+		}
+	}
+	if bestDay == 0 && lastErr != nil {
+		return "", lastErr
+	}
+	return bestCode, nil
 }
 
 func (p *Provider) loadInsCodes(ctx context.Context) (map[string]string, error) {

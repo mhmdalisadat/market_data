@@ -7,6 +7,7 @@
       "priceMin": 28000.0,
       "pClosing": 28990.0,
       "pDrCotVal": 29020.0,
+      "priceYesterday": 28260.0,
       "qTotTran5J": 613206969.0,
       "zTotTran": 41358.0
     },
@@ -17,6 +18,7 @@
       "priceMin": 27400.0,
       "pClosing": 28260.0,
       "pDrCotVal": 28300.0,
+      "priceYesterday": 27000.0,
       "qTotTran5J": 400000000.0,
       "zTotTran": 30000.0
     }

@@ -13,8 +13,10 @@ import (
 )
 
 const (
-	marketWatchPath  = "/api/ClosingPrice/GetMarketWatch"
-	dailyHistoryPath = "/api/ClosingPrice/GetClosingPriceDailyList/"
+	marketWatchPath       = "/api/ClosingPrice/GetMarketWatch"
+	dailyHistoryPath      = "/api/ClosingPrice/GetClosingPriceDailyList/"
+	instrumentSearchPath  = "/api/Instrument/GetInstrumentSearch/"
+	historyFallbackDepth  = 400 // trading days; enough for 6m/1y when full /0 fails
 )
 
 var insCodePattern = regexp.MustCompile(`^[0-9]{1,20}$`)
@@ -91,19 +93,58 @@ func (c *Client) MarketWatchURL() string {
 	return u.String()
 }
 
-func (c *Client) DailyHistoryURL(insCode string) (string, error) {
+func (c *Client) DailyHistoryURL(insCode string, depth int) (string, error) {
 	if !insCodePattern.MatchString(insCode) {
 		return "", fmt.Errorf("invalid instrument code")
 	}
+	if depth < 0 {
+		return "", fmt.Errorf("invalid history depth")
+	}
 	u := *c.baseURL
-	u.Path = strings.TrimRight(c.baseURL.Path, "/") + dailyHistoryPath + insCode + "/0"
+	u.Path = strings.TrimRight(c.baseURL.Path, "/") + dailyHistoryPath + insCode + "/" + fmt.Sprintf("%d", depth)
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String(), nil
+}
+
+func (c *Client) InstrumentSearchURL(ticker string) (string, error) {
+	ticker = strings.TrimSpace(ticker)
+	if ticker == "" {
+		return "", fmt.Errorf("empty ticker")
+	}
+	u := *c.baseURL
+	// Put the raw ticker in Path; url.URL.String escapes once. Pre-escaping
+	// with PathEscape would double-encode (%) and TSETMC returns empty hits.
+	u.Path = strings.TrimRight(c.baseURL.Path, "/") + instrumentSearchPath + ticker
+	u.RawPath = ""
 	u.RawQuery = ""
 	u.Fragment = ""
 	return u.String(), nil
 }
 
 func (c *Client) GetDailyHistory(ctx context.Context, insCode string) ([]byte, error) {
-	pageURL, err := c.DailyHistoryURL(insCode)
+	pageURL, err := c.DailyHistoryURL(insCode, 0)
+	if err != nil {
+		return nil, err
+	}
+	body, err := c.getWithRetry(ctx, pageURL)
+	if err == nil {
+		return body, nil
+	}
+	// Full dumps intermittently 500 on TSETMC; limited depth usually still works.
+	fallbackURL, fallbackErr := c.DailyHistoryURL(insCode, historyFallbackDepth)
+	if fallbackErr != nil {
+		return nil, err
+	}
+	fallbackBody, fallbackFetchErr := c.getWithRetry(ctx, fallbackURL)
+	if fallbackFetchErr != nil {
+		return nil, err
+	}
+	return fallbackBody, nil
+}
+
+func (c *Client) GetInstrumentSearch(ctx context.Context, ticker string) ([]byte, error) {
+	pageURL, err := c.InstrumentSearchURL(ticker)
 	if err != nil {
 		return nil, err
 	}
