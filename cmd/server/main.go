@@ -15,8 +15,10 @@ import (
 	"github.com/avent/market-data/internal/config"
 	"github.com/avent/market-data/internal/observability"
 	"github.com/avent/market-data/internal/provider"
+	"github.com/avent/market-data/internal/provider/sci"
 	"github.com/avent/market-data/internal/provider/tgju"
 	"github.com/avent/market-data/internal/provider/tsetmc"
+	"github.com/avent/market-data/internal/provider/worldbank"
 	"github.com/avent/market-data/internal/provider/yahoo"
 	"github.com/avent/market-data/internal/registry"
 	httptransport "github.com/avent/market-data/internal/transport/http"
@@ -93,6 +95,7 @@ func main() {
 	}
 	priceCache := cache.NewTTL(cfg.CacheTTL)
 	svc := application.NewService(assets, prov, priceCache, cfg.CacheTTL, cfg.CacheMaxStale, metrics, log)
+	svc.SetInflation(sci.NewClient(), worldbank.NewClient())
 	mw := httptransport.NewMiddleware(cfg.APIKeys, cfg.MaxRequestBodyBytes, cfg.RateLimitRPS, cfg.RateLimitBurst, metrics, log)
 	handler := httptransport.NewServer(svc, mw, metrics, reg, log).Handler()
 

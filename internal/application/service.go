@@ -30,6 +30,22 @@ type Service struct {
 
 	historyMu sync.Mutex
 	history   map[string]historyEntry
+
+	inflationMu sync.Mutex
+	inflation   domain.InflationSeries
+	inflationAt time.Time
+	cpi         InflationSource
+	cpiFallback InflationSource
+}
+
+// InflationSource fetches an official CPI series independent of asset prices.
+type InflationSource interface {
+	CPI(ctx context.Context) (domain.InflationSeries, error)
+}
+
+func (s *Service) SetInflation(primary, fallback InflationSource) {
+	s.cpi = primary
+	s.cpiFallback = fallback
 }
 
 type historyEntry struct {
@@ -114,7 +130,45 @@ func (s *Service) GetHistory(ctx context.Context, symbol string, from, to time.T
 	} else if id, ok := asset.SourceID("tgju"); ok && id != "" {
 		providerName = "tgju"
 	}
-	return domain.HistoryFromBars(asset, providerName, filtered, from, to), nil
+	hist := domain.HistoryFromBars(asset, providerName, filtered, from, to)
+	hist.FetchedAt = s.now().UTC().Format(time.RFC3339)
+	return hist, nil
+}
+
+func (s *Service) GetInflation(ctx context.Context) (domain.InflationSeries, error) {
+	s.inflationMu.Lock()
+	if len(s.inflation.Points) > 0 && s.now().Before(s.inflationAt.Add(24*time.Hour)) {
+		out := s.inflation
+		s.inflationMu.Unlock()
+		return out, nil
+	}
+	s.inflationMu.Unlock()
+
+	var lastErr error
+	for _, src := range []InflationSource{s.cpi, s.cpiFallback} {
+		if src == nil {
+			continue
+		}
+		series, err := src.CPI(ctx)
+		if err != nil {
+			lastErr = err
+			s.log.Warn("inflation fetch failed", "err", err)
+			continue
+		}
+		if len(series.Points) == 0 {
+			lastErr = domain.ErrInflationUnavailable
+			continue
+		}
+		s.inflationMu.Lock()
+		s.inflation = series
+		s.inflationAt = s.now()
+		s.inflationMu.Unlock()
+		return series, nil
+	}
+	if lastErr == nil {
+		lastErr = domain.ErrInflationUnavailable
+	}
+	return domain.InflationSeries{}, lastErr
 }
 
 func (s *Service) historyFor(ctx context.Context, asset domain.Asset) ([]domain.Bar, error) {

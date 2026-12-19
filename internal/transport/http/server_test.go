@@ -129,6 +129,15 @@ func TestPriceEndpointsAndErrors(t *testing.T) {
 	if history.Data.Symbol != "btc" || len(history.Data.Bars) != 2 || history.Data.Bars[1].Close != "1100" {
 		t.Fatalf("unexpected history %+v", history.Data)
 	}
+	if history.Data.PriceType != "close" || !history.Data.Tradable {
+		t.Fatalf("history metadata %+v", history.Data)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/inflation", nil))
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("inflation without source %d %s", rr.Code, rr.Body.String())
+	}
 
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prices/unknown", nil))

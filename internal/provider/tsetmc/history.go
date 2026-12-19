@@ -112,10 +112,14 @@ func ParseDailyHistory(body []byte) ([]domain.Bar, error) {
 		return nil, fmt.Errorf("no usable daily history rows")
 	}
 	sort.Slice(raw, func(i, j int) bool { return raw[i].Date.Before(raw[j].Date) })
+	rawClose := make([]float64, len(raw))
+	for i, bar := range raw {
+		rawClose[i] = bar.Final
+	}
 	adjustClosingPrices(raw)
 
 	out := make([]domain.Bar, 0, len(raw))
-	for _, bar := range raw {
+	for i, bar := range raw {
 		closePx := roundPrice(bar.Final)
 		if closePx <= 0 {
 			continue
@@ -132,7 +136,7 @@ func ParseDailyHistory(body []byte) ([]domain.Bar, error) {
 		if low <= 0 {
 			low = closePx
 		}
-		out = append(out, domain.Bar{
+		item := domain.Bar{
 			Date:   bar.Date,
 			Open:   open,
 			High:   high,
@@ -140,7 +144,11 @@ func ParseDailyHistory(body []byte) ([]domain.Bar, error) {
 			Close:  closePx,
 			Scale:  0,
 			Volume: bar.Volume,
-		})
+		}
+		if rawPx := roundPrice(rawClose[i]); rawPx > 0 {
+			item.CloseRaw = rawPx
+		}
+		out = append(out, item)
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no usable daily history rows")

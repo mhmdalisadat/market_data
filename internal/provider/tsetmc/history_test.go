@@ -26,6 +26,9 @@ func TestParseDailyHistoryFixture(t *testing.T) {
 	if bars[1].Close != 28990 {
 		t.Fatalf("unexpected last bar %+v", bars[1])
 	}
+	if bars[0].CloseRaw != 28260 || bars[1].CloseRaw != 28990 {
+		t.Fatalf("raw close missing: %+v", bars)
+	}
 }
 
 func TestParseDailyHistoryAppliesAdjustedClosing(t *testing.T) {
@@ -56,6 +59,12 @@ func TestParseDailyHistoryAppliesAdjustedClosing(t *testing.T) {
 	}
 	if bars[1].Open != int64(math.Round(1100*coef)) || bars[1].High != int64(math.Round(1150*coef)) {
 		t.Fatalf("mid OHLC not adjusted: %+v", bars[1])
+	}
+	if bars[2].CloseRaw != 1090 || bars[1].CloseRaw != 1118 || bars[0].CloseRaw != 1100 {
+		t.Fatalf("raw closes %+v %+v %+v", bars[0], bars[1], bars[2])
+	}
+	if bars[0].Close == bars[0].CloseRaw {
+		t.Fatal("adjusted and raw close should differ after a capital gap")
 	}
 }
 

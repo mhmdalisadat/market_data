@@ -221,6 +221,34 @@ func TestStaleCacheDoesNotRefetch(t *testing.T) {
 	}
 }
 
+type stubCPI struct {
+	series domain.InflationSeries
+	err    error
+}
+
+func (s stubCPI) CPI(context.Context) (domain.InflationSeries, error) {
+	return s.series, s.err
+}
+
+func TestGetInflationUsesPrimaryThenFallback(t *testing.T) {
+	prov := &fakeProvider{prices: samplePrices()}
+	svc := testService(t, prov, time.Minute)
+	svc.SetInflation(
+		stubCPI{err: domain.ErrInflationUnavailable},
+		stubCPI{series: domain.InflationSeries{
+			ID: "cpi_ir_wb_annual", Frequency: "annual",
+			Points: []domain.InflationPoint{{Date: "2025-01-01", Year: 2025, Index: 4030}},
+		}},
+	)
+	got, err := svc.GetInflation(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "cpi_ir_wb_annual" || len(got.Points) != 1 {
+		t.Fatalf("fallback %+v", got)
+	}
+}
+
 func TestRefreshLoopStopsWhenCancelled(t *testing.T) {
 	prov := &fakeProvider{prices: samplePrices()}
 	svc := testService(t, prov, time.Minute)

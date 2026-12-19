@@ -40,6 +40,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/prices", s.listPrices)
 	api.HandleFunc("GET /api/v1/prices/{symbol}", s.getPrice)
 	api.HandleFunc("GET /api/v1/history/{symbol}", s.getHistory)
+	api.HandleFunc("GET /api/v1/inflation", s.getInflation)
 	api.HandleFunc("GET /api/v1/feeds/{symbol}", s.getFeed)
 	api.HandleFunc("GET /api/v1/categories", s.listCategories)
 	mux.Handle("/api/", s.mw.Auth(api))
@@ -128,6 +129,15 @@ func (s *Server) getHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, itemResponse[domain.History]{Data: history})
 }
 
+func (s *Server) getInflation(w http.ResponseWriter, r *http.Request) {
+	series, err := s.svc.GetInflation(r.Context())
+	if err != nil {
+		s.writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, itemResponse[domain.InflationSeries]{Data: series})
+}
+
 func parseHistoryRange(r *http.Request, now time.Time) (time.Time, time.Time, error) {
 	to := dateOnly(now)
 	from := to.AddDate(-1, 0, 0)
@@ -189,6 +199,8 @@ func (s *Server) writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "invalid request")
 	case errors.Is(err, domain.ErrHistoryUnavailable), errors.Is(err, domain.ErrPriceUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "history is unavailable")
+	case errors.Is(err, domain.ErrInflationUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "inflation series is unavailable")
 	case errors.Is(err, domain.ErrProviderFailure):
 		writeError(w, http.StatusBadGateway, "provider_error", "upstream history failed")
 	default:
