@@ -27,14 +27,29 @@ func TestDefaultRegistry(t *testing.T) {
 		"vapars", "vemellat", "vesaderat", "vetejarat", "vghadir", "vhonar", "vkharazm",
 		"vmelli", "vshahr", "zkosar", "zob",
 	}
-	got := r.List("")
-	if len(got) != len(want) {
-		t.Fatalf("got %d assets", len(got))
-	}
-	for i, symbol := range want {
-		if got[i].Symbol != symbol {
-			t.Fatalf("index %d: got %s want %s", i, got[i].Symbol, symbol)
+	for _, symbol := range want {
+		if _, err := r.Get(symbol); err != nil {
+			t.Errorf("existing symbol %s: %v", symbol, err)
 		}
+	}
+
+	requested := map[string]int{}
+	for _, asset := range r.List("stock") {
+		if asset.Sector == "" {
+			continue
+		}
+		requested[asset.Market]++
+	}
+	if requested["ir"] != 149 || requested["us"] != 71 {
+		t.Fatalf("requested stocks per market: %v", requested)
+	}
+
+	berkshire, err := r.Get("BRK.B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if source, _ := berkshire.SourceID(ProviderYahoo); source != "BRK-B" || berkshire.Currency != "USD" || berkshire.Sector != "financials" {
+		t.Fatalf("unexpected Berkshire asset: %+v", berkshire)
 	}
 
 	usd, err := r.Get("USD")
@@ -58,7 +73,7 @@ func TestDefaultRegistry(t *testing.T) {
 	if !ok || ticker != "خودرو" {
 		t.Fatalf("khodro source id = %q", ticker)
 	}
-	if khodro.Category != domain.CategoryStock {
+	if khodro.Category != domain.CategoryStock || khodro.Market != "ir" || khodro.Sector != "automotive_and_parts" {
 		t.Fatalf("khodro category %s", khodro.Category)
 	}
 }

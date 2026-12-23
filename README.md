@@ -4,7 +4,7 @@ Standalone Go service that collects market prices from TGJU, TSETMC, and Yahoo F
 
 Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, TSETMC instrument codes, Persian tickers, or Yahoo chart symbols.
 
-## Current catalog
+## Market catalog
 
 | Symbol | Meaning | Currency | Unit |
 |---|---|---|---|
@@ -115,7 +115,9 @@ Consumers use internal symbols. They do not need TGJU URLs, HTML selectors, TSET
 | `persepolis` | پرسپولیس | IRR | share |
 | `esteghlal` | استقلال | IRR | share |
 
-Stock rows after the original liquid names are the two largest ordinary shares in each active TSE industry group, ranked by closing price times shares outstanding. Groups with one listed share contribute that share. The original liquid names remain in the catalog.
+The stock catalog also includes 149 requested Iranian tickers from TSETMC and 71 US tickers from Yahoo Finance. See [the Iranian catalog](internal/registry/stocks_iran.go) and [the US catalog](internal/registry/stocks_us.go) for the symbols and sector slugs. The assets and prices endpoints expose `market` (`ir` or `us`), `ticker` (exchange display symbol), and `sector` where a sector is assigned. Both markets use `category=stock`.
+
+Use the asset's `symbol` for quote, feed, or history requests. For example, `GET /api/v1/prices/nvda` returns the NVIDIA price in USD per share. Berkshire Hathaway Class B uses `brk.b` in this API and `BRK-B` on Yahoo Finance.
 
 `price` is the market price after the service applies the source decimal scale. For example gold ounce `3725.94` means `3725.94` USD. Stock prices are last-trade rials per share. Clients do not divide the value.
 
@@ -159,7 +161,7 @@ TGJU parsing uses the live profile markup:
 
 The TSE index is sourced from `gc30`. The older `bourse` profile is not used because it is stale.
 
-TSETMC stock prices come from one market-watch request:
+TSETMC stock prices use the market-watch request first. For symbols missing from that snapshot, the service searches for the instrument and checks its individual closing-price feed.
 
 - `GET https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch`
 - last trade `pdv`, falling back to closing price `pcl`

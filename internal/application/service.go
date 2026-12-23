@@ -129,6 +129,8 @@ func (s *Service) GetHistory(ctx context.Context, symbol string, from, to time.T
 		providerName = "tsetmc"
 	} else if id, ok := asset.SourceID("tgju"); ok && id != "" {
 		providerName = "tgju"
+	} else if id, ok := asset.SourceID("yahoo"); ok && id != "" {
+		providerName = "yahoo"
 	}
 	hist := domain.HistoryFromBars(asset, providerName, filtered, from, to)
 	hist.FetchedAt = s.now().UTC().Format(time.RFC3339)
@@ -407,7 +409,7 @@ func validateSymbol(symbol string) error {
 		return domain.ErrInvalidSymbol
 	}
 	for _, r := range s {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_' && r != '-' {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_' && r != '-' && r != '.' {
 			return domain.ErrInvalidSymbol
 		}
 	}

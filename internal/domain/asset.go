@@ -32,6 +32,9 @@ type Asset struct {
 	Symbol    string            `json:"symbol"`
 	Name      string            `json:"name"`
 	Category  Category          `json:"category"`
+	Market    string            `json:"market,omitempty"`
+	Sector    string            `json:"sector,omitempty"`
+	Ticker    string            `json:"ticker,omitempty"`
 	SourceIDs map[string]string `json:"-"`
 	Currency  string            `json:"currency"`
 	Unit      string            `json:"unit"`

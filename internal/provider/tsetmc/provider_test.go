@@ -71,6 +71,40 @@ func TestProviderFetchBatchFromFixtureServer(t *testing.T) {
 	}
 }
 
+func TestQuoteMissingFromMarketWatchUsesClosingPriceInfo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/ClosingPrice/GetMarketWatch":
+			_, _ = w.Write([]byte(`{"marketwatch":[{"lva":"خودرو","pdv":1017}]}`))
+		case "/api/Instrument/GetInstrumentSearch/زاگرس":
+			_, _ = w.Write([]byte(`{"instrumentSearch":[{"lVal18AFC":"زاگرس","insCode":"13235547361447092","flow":2}]}`))
+		case "/api/ClosingPrice/GetClosingPriceInfo/13235547361447092":
+			_, _ = w.Write([]byte(`{"closingPriceInfo":{"dEven":20261221,"hEven":120100,"pDrCotVal":23900,"pClosing":23800}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	client, err := NewClient(ClientConfig{BaseURL: srv.URL, HTTPClient: srv.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewProvider(client, nil)
+	price, err := p.Fetch(context.Background(), domain.Asset{
+		Symbol:    "zagros",
+		SourceIDs: map[string]string{Name: "زاگرس"},
+		Currency:  "IRR",
+		Unit:      "share",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTime := time.Date(2026, 12, 21, 12, 1, 0, 0, p.loc)
+	if price.Value != 23900 || !price.SourceUpdatedAt.Equal(wantTime) {
+		t.Fatalf("unexpected TSETMC quote: %+v", price)
+	}
+}
+
 func TestProviderFailureDoesNotInventPrice(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nope", http.StatusBadGateway)

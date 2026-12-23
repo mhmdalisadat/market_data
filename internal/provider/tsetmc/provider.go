@@ -67,7 +67,7 @@ func (p *Provider) FetchBatch(ctx context.Context, assets []domain.Asset) (map[s
 	now := p.now().UTC()
 	var firstErr error
 	for _, asset := range assets {
-		price, convErr := p.priceFor(asset, quotes, now)
+		price, convErr := p.priceFor(ctx, asset, quotes, now)
 		if convErr != nil {
 			if firstErr == nil {
 				firstErr = convErr
@@ -224,14 +224,36 @@ func (p *Provider) loadQuotes(ctx context.Context) (map[string]Quote, error) {
 	return v.(map[string]Quote), nil
 }
 
-func (p *Provider) priceFor(asset domain.Asset, quotes map[string]Quote, now time.Time) (domain.Price, error) {
+func (p *Provider) fetchInstrumentQuote(ctx context.Context, ticker string) (Quote, error) {
+	result, err, _ := p.group.Do("quote:"+NormalizeTicker(ticker), func() (any, error) {
+		code, err := p.searchInsCode(ctx, ticker)
+		if err != nil {
+			return Quote{}, err
+		}
+		body, err := p.client.GetClosingPriceInfo(ctx, code)
+		if err != nil {
+			return Quote{}, err
+		}
+		return parseClosingPriceInfo(body, p.loc)
+	})
+	if err != nil {
+		return Quote{}, err
+	}
+	return result.(Quote), nil
+}
+
+func (p *Provider) priceFor(ctx context.Context, asset domain.Asset, quotes map[string]Quote, now time.Time) (domain.Price, error) {
 	ticker, ok := asset.SourceID(Name)
 	if !ok {
 		return domain.Price{}, fmt.Errorf("%w: missing tsetmc identifier for %s", domain.ErrProviderFailure, asset.Symbol)
 	}
 	quote, ok := quotes[NormalizeTicker(ticker)]
 	if !ok {
-		return domain.Price{}, fmt.Errorf("%w: ticker %s not in market watch", domain.ErrProviderFailure, ticker)
+		var err error
+		quote, err = p.fetchInstrumentQuote(ctx, ticker)
+		if err != nil {
+			return domain.Price{}, fmt.Errorf("%w: no quote for %s: %v", domain.ErrProviderFailure, ticker, err)
+		}
 	}
 	price := domain.Price{
 		Symbol:          asset.Symbol,

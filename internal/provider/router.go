@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/avent/market-data/internal/domain"
 )
@@ -68,30 +69,25 @@ func (r *Router) FetchBatch(ctx context.Context, assets []domain.Asset) (map[str
 		grouped[name] = append(grouped[name], asset)
 	}
 
-	for _, name := range order {
-		batch := grouped[name]
-		p := r.byName[name]
-		var prices map[string]domain.Price
-		var err error
-		if bp, ok := p.(BatchProvider); ok {
-			prices, err = bp.FetchBatch(ctx, batch)
-		} else {
-			prices = make(map[string]domain.Price, len(batch))
-			for _, asset := range batch {
-				price, fetchErr := p.Fetch(ctx, asset)
-				if fetchErr != nil {
-					if err == nil {
-						err = fetchErr
-					}
-					continue
-				}
-				prices[asset.Symbol] = price
-			}
+	type batchResult struct {
+		prices map[string]domain.Price
+		err    error
+	}
+	results := make([]batchResult, len(order))
+	var group sync.WaitGroup
+	for i, name := range order {
+		group.Go(func() {
+			prices, err := fetchProviderBatch(ctx, r.byName[name], grouped[name])
+			results[i] = batchResult{prices: prices, err: err}
+		})
+	}
+	group.Wait()
+
+	for _, result := range results {
+		if firstErr == nil {
+			firstErr = result.err
 		}
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
-		for symbol, price := range prices {
+		for symbol, price := range result.prices {
 			out[symbol] = price
 		}
 	}
@@ -99,6 +95,25 @@ func (r *Router) FetchBatch(ctx context.Context, assets []domain.Asset) (map[str
 		return out, firstErr
 	}
 	return out, nil
+}
+
+func fetchProviderBatch(ctx context.Context, p Provider, assets []domain.Asset) (map[string]domain.Price, error) {
+	if batch, ok := p.(BatchProvider); ok {
+		return batch.FetchBatch(ctx, assets)
+	}
+	prices := make(map[string]domain.Price, len(assets))
+	var firstErr error
+	for _, asset := range assets {
+		price, err := p.Fetch(ctx, asset)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		prices[asset.Symbol] = price
+	}
+	return prices, firstErr
 }
 
 func (r *Router) History(ctx context.Context, asset domain.Asset) ([]domain.Bar, error) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 
 	"github.com/avent/market-data/internal/domain"
@@ -46,16 +47,33 @@ func (p *Provider) Fetch(ctx context.Context, asset domain.Asset) (domain.Price,
 
 func (p *Provider) FetchBatch(ctx context.Context, assets []domain.Asset) (map[string]domain.Price, error) {
 	out := make(map[string]domain.Price, len(assets))
+	type result struct {
+		price domain.Price
+		err   error
+	}
+	results := make([]result, len(assets))
+
+	// Bound simultaneous chart requests while the client spaces out request starts.
+	var group errgroup.Group
+	group.SetLimit(4)
+	for i, asset := range assets {
+		group.Go(func() error {
+			price, err := p.Fetch(ctx, asset)
+			results[i] = result{price: price, err: err}
+			return nil
+		})
+	}
+	_ = group.Wait()
+
 	var firstErr error
-	for _, asset := range assets {
-		price, err := p.Fetch(ctx, asset)
-		if err != nil {
+	for i, result := range results {
+		if result.err != nil {
 			if firstErr == nil {
-				firstErr = err
+				firstErr = result.err
 			}
 			continue
 		}
-		out[asset.Symbol] = price
+		out[assets[i].Symbol] = result.price
 	}
 	if len(out) == 0 && firstErr != nil {
 		return out, firstErr

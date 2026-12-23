@@ -158,6 +158,9 @@ components:
         symbol: { type: string, example: gold_18k }
         name: { type: string, example: Gold 18K / 750 }
         category: { type: string, example: gold }
+        market: { type: string, enum: [ir, us] }
+        sector: { type: string, example: information_technology }
+        ticker: { type: string, example: NVDA }
         price: { type: number, example: 3725.94 }
         currency: { type: string, example: IRR }
         unit: { type: string, example: gram }

@@ -63,6 +63,31 @@ func ParseMarketWatch(body []byte, now time.Time, loc *time.Location) (map[strin
 	return out, nil
 }
 
+func parseClosingPriceInfo(body []byte, loc *time.Location) (Quote, error) {
+	var response struct {
+		ClosingPriceInfo struct {
+			Date    int     `json:"dEven"`
+			Time    int     `json:"hEven"`
+			Last    float64 `json:"pDrCotVal"`
+			Closing float64 `json:"pClosing"`
+		} `json:"closingPriceInfo"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return Quote{}, fmt.Errorf("parse closing price info: %w", err)
+	}
+
+	row := response.ClosingPriceInfo
+	value, ok := quoteValue(row.Last, row.Closing)
+	if !ok {
+		return Quote{}, fmt.Errorf("no usable instrument price")
+	}
+	quote := Quote{Value: value}
+	if day, err := parseDEven(row.Date); err == nil {
+		quote.SourceUpdatedAt = quoteTimeOnDay(row.Time, day, loc).UTC()
+	}
+	return quote, nil
+}
+
 func quoteValue(last, closing float64) (int64, bool) {
 	if v, ok := positiveInt(last); ok {
 		return v, true
@@ -82,11 +107,20 @@ func positiveInt(v float64) (int64, bool) {
 }
 
 func parseHEven(hEven int, now time.Time, loc *time.Location) time.Time {
-	if hEven <= 0 {
-		return time.Time{}
-	}
 	if loc == nil {
 		loc = time.UTC
+	}
+	localNow := now.In(loc)
+	candidate := quoteTimeOnDay(hEven, localNow, loc)
+	if candidate.After(localNow.Add(2 * time.Hour)) {
+		candidate = candidate.Add(-24 * time.Hour)
+	}
+	return candidate.UTC()
+}
+
+func quoteTimeOnDay(hEven int, day time.Time, loc *time.Location) time.Time {
+	if hEven <= 0 {
+		return time.Time{}
 	}
 	hour := hEven / 10000
 	minute := (hEven / 100) % 100
@@ -94,12 +128,7 @@ func parseHEven(hEven int, now time.Time, loc *time.Location) time.Time {
 	if hour > 23 || minute > 59 || second > 59 {
 		return time.Time{}
 	}
-	localNow := now.In(loc)
-	candidate := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), hour, minute, second, 0, loc)
-	if candidate.After(localNow.Add(2 * time.Hour)) {
-		candidate = candidate.Add(-24 * time.Hour)
-	}
-	return candidate.UTC()
+	return time.Date(day.Year(), day.Month(), day.Day(), hour, minute, second, 0, loc)
 }
 
 // NormalizeTicker maps Arabic yeh/kaf and spacing differences to one lookup key.

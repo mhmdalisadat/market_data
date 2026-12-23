@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	marketWatchPath       = "/api/ClosingPrice/GetMarketWatch"
-	dailyHistoryPath      = "/api/ClosingPrice/GetClosingPriceDailyList/"
-	instrumentSearchPath  = "/api/Instrument/GetInstrumentSearch/"
-	historyFallbackDepth  = 400 // trading days; enough for 6m/1y when full /0 fails
+	marketWatchPath      = "/api/ClosingPrice/GetMarketWatch"
+	closingPriceInfoPath = "/api/ClosingPrice/GetClosingPriceInfo/"
+	dailyHistoryPath     = "/api/ClosingPrice/GetClosingPriceDailyList/"
+	instrumentSearchPath = "/api/Instrument/GetInstrumentSearch/"
+	historyFallbackDepth = 400 // trading days; enough for 6m/1y when full /0 fails
 )
 
 var insCodePattern = regexp.MustCompile(`^[0-9]{1,20}$`)
@@ -91,6 +92,17 @@ func (c *Client) MarketWatchURL() string {
 	u.RawQuery = q.Encode()
 	u.Fragment = ""
 	return u.String()
+}
+
+func (c *Client) GetClosingPriceInfo(ctx context.Context, insCode string) ([]byte, error) {
+	if !insCodePattern.MatchString(insCode) {
+		return nil, fmt.Errorf("invalid instrument code")
+	}
+	u := *c.baseURL
+	u.Path = strings.TrimRight(c.baseURL.Path, "/") + closingPriceInfoPath + insCode
+	u.RawQuery = ""
+	u.Fragment = ""
+	return c.getWithRetry(ctx, u.String())
 }
 
 func (c *Client) DailyHistoryURL(insCode string, depth int) (string, error) {

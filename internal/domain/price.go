@@ -101,6 +101,9 @@ type Quote struct {
 	Symbol          string       `json:"symbol"`
 	Name            string       `json:"name"`
 	Category        Category     `json:"category"`
+	Market          string       `json:"market,omitempty"`
+	Sector          string       `json:"sector,omitempty"`
+	Ticker          string       `json:"ticker,omitempty"`
 	Price           *json.Number `json:"price"`
 	Currency        string       `json:"currency"`
 	Unit            string       `json:"unit"`
@@ -122,6 +125,9 @@ func QuoteFromPrice(asset Asset, price Price, freshness Freshness) Quote {
 		Symbol:     asset.Symbol,
 		Name:       asset.Name,
 		Category:   asset.Category,
+		Market:     asset.Market,
+		Sector:     asset.Sector,
+		Ticker:     asset.Ticker,
 		Price:      &formatted,
 		Currency:   price.Currency,
 		Unit:       price.Unit,
@@ -147,6 +153,9 @@ func UnavailableQuote(asset Asset) Quote {
 		Symbol:    asset.Symbol,
 		Name:      asset.Name,
 		Category:  asset.Category,
+		Market:    asset.Market,
+		Sector:    asset.Sector,
+		Ticker:    asset.Ticker,
 		Currency:  asset.Currency,
 		Unit:      asset.Unit,
 		Freshness: FreshnessUnavailable,

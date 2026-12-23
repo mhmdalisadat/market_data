@@ -152,6 +152,23 @@ func TestPriceEndpointsAndErrors(t *testing.T) {
 	}
 }
 
+func TestUSSharePriceWithClassTicker(t *testing.T) {
+	h := testHandler(t, false, nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prices/BRK.B", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("Berkshire price: %d %s", rr.Code, rr.Body.String())
+	}
+	var response itemResponse[domain.Quote]
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	quote := response.Data
+	if quote.Symbol != "brk.b" || quote.Ticker != "BRK.B" || quote.Currency != "USD" || quote.Unit != "share" || quote.Market != "us" || quote.Sector != "financials" {
+		t.Fatalf("unexpected Berkshire quote: %+v", quote)
+	}
+}
+
 func TestUnavailablePriceStatus(t *testing.T) {
 	h := testHandler(t, true, nil)
 	rr := httptest.NewRecorder()
