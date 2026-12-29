@@ -87,6 +87,7 @@ func (c *Client) ChartURL(symbol, rangeSpec string) (string, error) {
 	q.Set("interval", "1d")
 	q.Set("range", rangeSpec)
 	q.Set("includePrePost", "false")
+	q.Set("includeAdjustedClose", "true")
 	q.Set("events", "div,splits")
 	u.RawQuery = q.Encode()
 	u.Fragment = ""

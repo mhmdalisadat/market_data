@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/avent/market-data/internal/domain"
@@ -34,6 +35,7 @@ type chartResult struct {
 type chartMeta struct {
 	Currency           string  `json:"currency"`
 	Symbol             string  `json:"symbol"`
+	ExchangeTimezone   string  `json:"exchangeTimezoneName"`
 	RegularMarketPrice float64 `json:"regularMarketPrice"`
 	RegularMarketTime  int64   `json:"regularMarketTime"`
 }
@@ -109,17 +111,32 @@ func ParseHistory(body []byte) ([]domain.Bar, error) {
 
 	out := make([]domain.Bar, 0, len(result.Timestamp))
 	seen := map[string]struct{}{}
-	for i, ts := range result.Timestamp {
-		closePx := pickFloat(adj, i)
-		if closePx <= 0 {
-			closePx = pickFloat(quote.Close, i)
+	location := time.UTC
+	if name := strings.TrimSpace(result.Meta.ExchangeTimezone); name != "" {
+		if loaded, err := time.LoadLocation(name); err == nil {
+			location = loaded
 		}
+	}
+	for i, ts := range result.Timestamp {
+		rawClose := pickFloat(quote.Close, i)
+		adjustedClose := pickFloat(adj, i)
+		closePx := adjustedClose
 		if closePx <= 0 {
+			closePx = rawClose
+		}
+		if closePx <= 0 || rawClose <= 0 {
 			continue
 		}
-		open := pickFloat(quote.Open, i)
-		high := pickFloat(quote.High, i)
-		low := pickFloat(quote.Low, i)
+		// Yahoo returns raw OHLC plus a separate adjusted close. Since this
+		// service publishes adjusted stock history, scale all OHLC fields by
+		// the same factor so candles and returns remain internally consistent.
+		adjustment := 1.0
+		if adjustedClose > 0 && rawClose > 0 {
+			adjustment = adjustedClose / rawClose
+		}
+		open := pickFloat(quote.Open, i) * adjustment
+		high := pickFloat(quote.High, i) * adjustment
+		low := pickFloat(quote.Low, i) * adjustment
 		if open <= 0 {
 			open = closePx
 		}
@@ -129,7 +146,8 @@ func ParseHistory(body []byte) ([]domain.Bar, error) {
 		if low <= 0 {
 			low = closePx
 		}
-		day := time.Unix(ts, 0).UTC().Truncate(24 * time.Hour)
+		local := time.Unix(ts, 0).In(location)
+		day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
 		key := day.Format("2006-01-02")
 		if _, exists := seen[key]; exists {
 			continue
@@ -152,18 +170,20 @@ func ParseHistory(body []byte) ([]domain.Bar, error) {
 		if lowScaled <= 0 {
 			lowScaled = closeScaled
 		}
+		rawCloseScaled, _ := floatToScaled(rawClose, priceScale)
 		vol := int64(0)
 		if v := pickFloat(quote.Volume, i); v > 0 && !math.IsNaN(v) && !math.IsInf(v, 0) {
 			vol = int64(math.Round(v))
 		}
 		out = append(out, domain.Bar{
-			Date:   day,
-			Open:   openScaled,
-			High:   highScaled,
-			Low:    lowScaled,
-			Close:  closeScaled,
-			Scale:  priceScale,
-			Volume: vol,
+			Date:     day,
+			Open:     openScaled,
+			High:     highScaled,
+			Low:      lowScaled,
+			Close:    closeScaled,
+			CloseRaw: rawCloseScaled,
+			Scale:    priceScale,
+			Volume:   vol,
 		})
 	}
 	if len(out) == 0 {
