@@ -86,11 +86,24 @@ func (p *Provider) History(ctx context.Context, asset domain.Asset) ([]domain.Ba
 	if !ok {
 		return nil, fmt.Errorf("%w: missing yahoo identifier for %s", domain.ErrProviderFailure, asset.Symbol)
 	}
-	// Prefer shorter ranges first: Yahoo 5y dumps often stall; 2y/1y still cover Chortke windows.
+	// Yahoo's range=max with interval=1d can silently downgrade to sparse
+	// monthly/quarterly points. Use an explicit daily period for all-time
+	// history, then fall back to known daily ranges if the wide request fails.
 	var lastErr error
-	for _, rangeSpec := range []string{"2y", "1y", "6mo", "5y"} {
+	start := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+	end := p.now().UTC().Add(24 * time.Hour)
+	requests := []func(context.Context) ([]byte, error){
+		func(ctx context.Context) ([]byte, error) { return p.client.GetChartPeriod(ctx, symbol, start, end) },
+	}
+	for _, rangeSpec := range []string{"5y", "2y", "1y", "6mo"} {
+		requestedRange := rangeSpec
+		requests = append(requests, func(ctx context.Context) ([]byte, error) {
+			return p.client.GetChart(ctx, symbol, requestedRange)
+		})
+	}
+	for _, request := range requests {
 		start := p.now()
-		body, err := p.client.GetChart(ctx, symbol, rangeSpec)
+		body, err := request(ctx)
 		elapsed := p.now().Sub(start)
 		if p.metrics != nil {
 			p.metrics.ObserveProvider(Name, elapsed, err)

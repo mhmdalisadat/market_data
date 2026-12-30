@@ -18,11 +18,13 @@ func TestProviderFetchAndHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var ranges []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/v8/finance/chart/") {
 			http.NotFound(w, r)
 			return
 		}
+		ranges = append(ranges, r.URL.Query().Get("range"))
 		_, _ = w.Write(body)
 	}))
 	defer srv.Close()
@@ -56,6 +58,9 @@ func TestProviderFetchAndHistory(t *testing.T) {
 	}
 	if len(bars) != 3 {
 		t.Fatalf("bars %d", len(bars))
+	}
+	if got := ranges[len(ranges)-1]; got != "" {
+		t.Fatalf("history did not use period1/period2 first; range=%q requests=%v", got, ranges)
 	}
 }
 

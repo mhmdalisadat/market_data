@@ -47,3 +47,14 @@ func TestParseHistoryAdjustsOHLCAndPreservesRawClose(t *testing.T) {
 		t.Fatalf("unexpected exchange date %s", got)
 	}
 }
+
+func TestParseQuoteFallbackUsesRawClose(t *testing.T) {
+	body := []byte(`{"chart":{"result":[{"meta":{"currency":"USD","regularMarketPrice":0},"timestamp":[1],"indicators":{"quote":[{"close":[100]}],"adjclose":[{"adjclose":[50]}]}}],"error":null}}`)
+	quote, err := ParseQuote(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Value != 10000 {
+		t.Fatalf("fallback quote = %d, want raw close 10000", quote.Value)
+	}
+}

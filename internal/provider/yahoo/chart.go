@@ -71,7 +71,10 @@ func ParseQuote(body []byte) (Quote, error) {
 	}
 	price := result.Meta.RegularMarketPrice
 	if price <= 0 {
-		if last := lastPositive(result); last > 0 {
+		// A live quote is unadjusted. Do not fall back to adjusted close,
+		// otherwise a split/dividend can make the live quote inconsistent with
+		// the quote endpoint's regularMarketPrice.
+		if last := lastRawPositive(result); last > 0 {
 			price = last
 		}
 	}
@@ -206,15 +209,7 @@ func parseResult(body []byte) (chartResult, error) {
 	return payload.Chart.Result[0], nil
 }
 
-func lastPositive(result chartResult) float64 {
-	if len(result.Indicators.AdjClose) > 0 {
-		adj := result.Indicators.AdjClose[0].AdjClose
-		for i := len(adj) - 1; i >= 0; i-- {
-			if v := pickFloat(adj, i); v > 0 {
-				return v
-			}
-		}
-	}
+func lastRawPositive(result chartResult) float64 {
 	if len(result.Indicators.Quote) == 0 {
 		return 0
 	}

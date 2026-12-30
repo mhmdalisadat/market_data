@@ -86,16 +86,48 @@ func (c *Client) ChartURL(symbol, rangeSpec string) (string, error) {
 	q := url.Values{}
 	q.Set("interval", "1d")
 	q.Set("range", rangeSpec)
-	q.Set("includePrePost", "false")
-	q.Set("includeAdjustedClose", "true")
-	q.Set("events", "div,splits")
+	addChartOptions(q)
 	u.RawQuery = q.Encode()
 	u.Fragment = ""
 	return u.String(), nil
 }
 
+func (c *Client) ChartPeriodURL(symbol string, start, end time.Time) (string, error) {
+	symbol = strings.TrimSpace(symbol)
+	if !symbolPattern.MatchString(symbol) {
+		return "", fmt.Errorf("invalid Yahoo symbol")
+	}
+	if start.IsZero() || end.IsZero() || !start.Before(end) {
+		return "", fmt.Errorf("invalid Yahoo period")
+	}
+	u := *c.baseURL
+	u.Path = strings.TrimRight(c.baseURL.Path, "/") + chartPath + symbol
+	q := url.Values{}
+	q.Set("interval", "1d")
+	q.Set("period1", fmt.Sprintf("%d", start.Unix()))
+	q.Set("period2", fmt.Sprintf("%d", end.Unix()))
+	addChartOptions(q)
+	u.RawQuery = q.Encode()
+	u.Fragment = ""
+	return u.String(), nil
+}
+
+func addChartOptions(q url.Values) {
+	q.Set("includePrePost", "false")
+	q.Set("includeAdjustedClose", "true")
+	q.Set("events", "div,splits")
+}
+
 func (c *Client) GetChart(ctx context.Context, symbol, rangeSpec string) ([]byte, error) {
 	pageURL, err := c.ChartURL(symbol, rangeSpec)
+	if err != nil {
+		return nil, err
+	}
+	return c.getWithRetry(ctx, pageURL)
+}
+
+func (c *Client) GetChartPeriod(ctx context.Context, symbol string, start, end time.Time) ([]byte, error) {
+	pageURL, err := c.ChartPeriodURL(symbol, start, end)
 	if err != nil {
 		return nil, err
 	}
